@@ -1,3 +1,3 @@
 """
-Games XBlock tests package.
+Matching XBlock tests package.
 """
