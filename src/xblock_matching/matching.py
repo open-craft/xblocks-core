@@ -10,6 +10,7 @@ from django.template import Context, Template
 from django.utils.translation import gettext_noop as _
 from web_fragments.fragment import Fragment
 from xblock.core import Response, XBlock
+from xblock.exceptions import JsonHandlerError
 from xblock.fields import Boolean, Integer, List, Scope, String
 
 from .types import Pair, Settings
@@ -121,7 +122,14 @@ class MatchingXBlock(XBlock):
     @XBlock.json_handler
     def complete_matching_game(self, data, suffix=""):  # pylint: disable=unused-argument
         """Complete the matching game and compare the user's time to the best_time field."""
-        new_time = int(data["new_time"])
+        if not isinstance(data, dict):
+            raise JsonHandlerError(400, "JSON data must be an object.")
+        new_time = data.get("new_time")
+        if not isinstance(new_time, int):
+            raise JsonHandlerError(400, "new_time must be an integer")
+        if new_time <= 0:
+            raise JsonHandlerError(400, "new_time must be a positive integer greater than zero")
+
         prev_best_time = self.best_time
 
         if prev_best_time is None or new_time < prev_best_time:
