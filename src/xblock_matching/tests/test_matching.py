@@ -67,19 +67,19 @@ def test_complete_game():
     block = make_block()
 
     # first attempt, 12 seconds
-    data = block.complete_matching_game(mock_handle_request("POST", {"new_time": 12})).json
+    data = block.complete_matching_game(mock_handle_request("POST", {"new_time": 12})).json  # pylint: disable=no-member
     assert data["new_time"] == 12
     assert data["prev_best_time"] is None
     assert block.best_time == 12
 
     # second attempt, slower than the first
-    data = block.complete_matching_game(mock_handle_request("POST", {"new_time": 17})).json
+    data = block.complete_matching_game(mock_handle_request("POST", {"new_time": 17})).json  # pylint: disable=no-member
     assert data["new_time"] == 17
     assert data["prev_best_time"] == 12
     assert block.best_time == 12
 
     # third attempt, quicker than the first, new best time
-    data = block.complete_matching_game(mock_handle_request("POST", {"new_time": 8})).json
+    data = block.complete_matching_game(mock_handle_request("POST", {"new_time": 8})).json  # pylint: disable=no-member
     assert data["new_time"] == 8
     assert data["prev_best_time"] == 12
     assert block.best_time == 8
