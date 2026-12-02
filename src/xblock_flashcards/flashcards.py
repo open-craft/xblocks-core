@@ -2,6 +2,7 @@
 
 import json
 
+from django.conf import settings
 from django.utils.translation import get_language
 from django.utils.translation import gettext_noop as _
 from web_fragments.fragment import Fragment
@@ -10,6 +11,16 @@ from xblock.fields import Boolean, List, Scope, String
 
 from .types import Settings
 from .utils import read_resource
+
+
+def _get_mfe_config_api() -> str:
+    """Return the LMS MFE config API URL for Paragon theme discovery, or empty string if unavailable."""
+    if not settings.configured:
+        return ""
+    lms_root_url = getattr(settings, "LMS_ROOT_URL", "")
+    if not lms_root_url:
+        return ""
+    return f"{lms_root_url.rstrip('/')}/api/mfe_config/v1?mfe=learning"
 
 
 @XBlock.needs("i18n")
@@ -57,6 +68,9 @@ class FlashcardsXBlock(XBlock):
                     "display_name": self.display_name,
                     "is_shuffled": self.is_shuffled,
                     "cards": self.cards,
+                },
+                "config": {
+                    "mfe_config_api": _get_mfe_config_api(),
                 },
                 "locale": get_language() or "en",
             },

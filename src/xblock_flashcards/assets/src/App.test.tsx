@@ -1,7 +1,11 @@
 import { type ComponentProps } from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@opencraft/xblock-react-utils/testing';
 import userEvent from '@testing-library/user-event';
-import { IntlProvider } from 'react-intl';
 import { ResponsiveContext } from '@openedx/paragon';
 import { describe, it, expect, vi } from 'vitest';
 import App from './App';
@@ -27,9 +31,7 @@ type AppProps = Partial<ComponentProps<typeof App>>;
 const renderApp = (props: AppProps = {}) =>
   render(
     <ResponsiveContext.Provider value={{ width: 1200 }}>
-      <IntlProvider locale="en">
-        <App cards={cards} displayName="Deck" isShuffled={false} {...props} />
-      </IntlProvider>
+      <App cards={cards} displayName="Deck" isShuffled={false} {...props} />
     </ResponsiveContext.Provider>,
   );
 

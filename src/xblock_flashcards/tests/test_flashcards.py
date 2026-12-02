@@ -3,6 +3,7 @@
 from unittest.mock import Mock, patch
 
 import pytest
+from django.conf import settings
 from django.utils.translation import override
 from xblock.field_data import DictFieldData
 from xblock.fields import ScopeIds
@@ -30,8 +31,50 @@ def test_defaults_render():
         "is_shuffled": True,
         "cards": [],
     }
+    assert init_args["config"] == {
+        "mfe_config_api": "http://localhost:8000/api/mfe_config/v1?mfe=learning",
+    }
     # The active language, which is LANGUAGE_CODE in the test settings.
     assert init_args["locale"] == "en-us"
+
+
+def test_render_strips_trailing_slash_from_lms_root_url(monkeypatch):
+    """Test the student view strips trailing slashes when building mfe_config_api."""
+    monkeypatch.setattr(settings, "LMS_ROOT_URL", "https://lms.example.com/")
+    block = make_block()
+    frag = block.student_view().to_dict()
+
+    assert frag["json_init_args"]["config"] == {
+        "mfe_config_api": "https://lms.example.com/api/mfe_config/v1?mfe=learning",
+    }
+
+
+def test_render_handles_missing_lms_root_url(monkeypatch):
+    """Test the student view returns an empty mfe_config_api when LMS_ROOT_URL is missing."""
+    monkeypatch.delattr(settings, "LMS_ROOT_URL", raising=False)
+    block = make_block()
+    frag = block.student_view().to_dict()
+
+    assert frag["json_init_args"]["config"] == {"mfe_config_api": ""}
+
+
+@pytest.mark.parametrize("lms_root_url", ["", None])
+def test_render_handles_empty_lms_root_url(monkeypatch, lms_root_url):
+    """Test the student view returns an empty mfe_config_api when LMS_ROOT_URL is empty."""
+    monkeypatch.setattr(settings, "LMS_ROOT_URL", lms_root_url)
+    block = make_block()
+    frag = block.student_view().to_dict()
+
+    assert frag["json_init_args"]["config"] == {"mfe_config_api": ""}
+
+
+def test_render_handles_unconfigured_settings():
+    """Test the student view returns an empty mfe_config_api when Django settings are unconfigured."""
+    block = make_block()
+    with patch("xblock_flashcards.flashcards.settings", Mock(configured=False)):
+        frag = block.student_view().to_dict()
+
+    assert frag["json_init_args"]["config"] == {"mfe_config_api": ""}
 
 
 @pytest.mark.parametrize(("language", "locale"), [("pt-br", "pt-br"), ("es-419", "es-419"), (None, "en")])
