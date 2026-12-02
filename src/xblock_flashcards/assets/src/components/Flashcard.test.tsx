@@ -1,7 +1,10 @@
 import { createRef, type ComponentProps } from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import {
+  render,
+  screen,
+  fireEvent,
+} from '@opencraft/xblock-react-utils/testing';
 import userEvent from '@testing-library/user-event';
-import { IntlProvider } from 'react-intl';
 import { ResponsiveContext } from '@openedx/paragon';
 import { describe, it, expect, vi } from 'vitest';
 import FlashCard from './Flashcard';
@@ -20,9 +23,7 @@ const renderCard = (overrides: FlashCardProps = {}, width = 1200) => {
   const announce = vi.fn<(message: string) => void>(overrides.announce);
   const view = render(
     <ResponsiveContext.Provider value={{ width }}>
-      <IntlProvider locale="en">
-        <FlashCard card={card} {...overrides} announce={announce} />
-      </IntlProvider>
+      <FlashCard card={card} {...overrides} announce={announce} />
     </ResponsiveContext.Provider>,
   );
   return { ...view, announce };
@@ -112,9 +113,7 @@ describe('FlashCard', () => {
 
     rerender(
       <ResponsiveContext.Provider value={{ width: 1200 }}>
-        <IntlProvider locale="en">
-          <FlashCard card={{ ...card, key: 'B' }} announce={announce} />
-        </IntlProvider>
+        <FlashCard card={{ ...card, key: 'B' }} announce={announce} />
       </ResponsiveContext.Provider>,
     );
 

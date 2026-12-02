@@ -3,23 +3,27 @@
 The React + Paragon student view of the Flashcards XBlock.
 
 The bundle is built with Vite in library mode from `src/main.tsx`, which exports
-`renderBlock(runtime, element, { data, locale })`. The XBlock's `student_view`
-loads `static/js/render.js`, which dynamically imports the built bundle and
-calls `renderBlock` with the block's data.
+`renderBlock(runtime, element, { data, config, locale })`. The XBlock's
+`student_view` loads `static/js/render.js`, which dynamically imports the built
+bundle and calls `renderBlock` with the block's data, config, and locale.
 
-`renderBlock` renders the app inside a shadow root attached to the block's
-element (see `src/shadow.ts`), so Paragon styles the block without affecting the
-LMS / Studio page around it:
+`renderBlock` mounts the app via `createXBlockRoot` from
+`@opencraft/xblock-react-utils`, which attaches a shadow root to the block's
+element and loads Paragon styles without affecting the LMS / Studio page around
+it:
 
-- Paragon's CSS is built from its SCSS sources in `src/paragon.scss`, which
-  includes only the components and utilities the block uses. When using
-  another Paragon component, add its styles there, or it will be unstyled.
-- Selectors written for a whole document are rewritten for the shadow root:
-  `:root` and `html` become `:host`, `body` becomes the block's root element.
-- The block's own styles live in `src/styles.scss` and are imported with
-  `?inline`.
+- Paragon core and theme stylesheets (including brand overrides) are discovered
+  from `config.mfe_config_api` (derived from `LMS_ROOT_URL`), with jsDelivr CDN
+  fallbacks when unavailable.
+- The block's own styles live in `src/App.css` and
+  `src/components/FlashCard.css`, imported with `?inline` and passed to
+  `createXBlockRoot` via `styles`.
+- A nested `IntlProvider` in `src/main.tsx` supplies `locale` and
+  `getMessages()` (since `createXBlockRoot` defaults its outer `IntlProvider` to
+  `"en"`).
 - Overlays such as tooltips must be rendered into the block (e.g.
-  with the `container` prop) rather than `document.body`, or they are unstyled.
+  with the `container` prop) rather than `document.body`, so they remain styled
+  inside the shadow root.
 
 ## Development
 
