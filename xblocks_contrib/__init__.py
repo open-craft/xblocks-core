@@ -4,6 +4,7 @@ Init for the xblocks_contrib package.
 
 from .annotatable import AnnotatableBlock
 from .discussion import DiscussionXBlock
+from .flashcards import FlashcardsXBlock
 from .html import HtmlBlock
 from .lti import LTIBlock
 from .poll import PollBlock

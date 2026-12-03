@@ -1,0 +1,15 @@
+/*
+ * CMS sets html { font-size: 62.5% } (1rem = 10px), while Paragon expects 1rem = 16px.
+ */
+html {
+    font-size: 100%;
+}
+
+/* Remove default padding on the Studio modal window so the React shell controls layout. */
+[class*="view-"] .modal-window {
+    padding: 1px;
+}
+
+.btn-default.fullscreen-button {
+    margin-top: 1rem;
+}
