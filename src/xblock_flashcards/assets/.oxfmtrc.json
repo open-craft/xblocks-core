@@ -4,8 +4,5 @@
   "singleQuote": true,
   "tabWidth": 2,
   "useTabs": false,
-  "ignorePatterns": [
-    "src/coverage/**",
-    "i18n/messages.js"
-  ]
+  "ignorePatterns": ["src/coverage/**", "i18n/messages.js"]
 }

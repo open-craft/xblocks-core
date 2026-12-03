@@ -58,7 +58,7 @@ describe('App', () => {
       screen.getByRole('region', { name: 'Flashcard game' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Deck' }),
+      screen.getByRole('heading', { level: 3, name: 'Deck' }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole('heading', {

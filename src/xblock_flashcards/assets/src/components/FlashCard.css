@@ -20,7 +20,8 @@
 
 /* Match Paragon Styling for keyboard focus */
 .flashcard-wrapper:focus-visible {
-  outline: var(--pgn-size-card-focus-border-width) solid var(--pgn-color-card-border-focus-base);
+  outline: var(--pgn-size-card-focus-border-width) solid
+    var(--pgn-color-card-border-focus-base);
   outline-offset: var(--pgn-spacing-card-focus-border-offset);
   border-radius: var(--pgn-size-card-focus-border-radius);
 }
