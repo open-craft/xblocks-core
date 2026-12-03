@@ -1,54 +1,53 @@
 # Flashcards XBlock frontend
 
-The React + Paragon student view of the Flashcards XBlock.
+Flashcards student UI built using React and Paragon components.
 
-The bundle is built with Vite in library mode from `src/main.tsx`, which exports
-`renderBlock(runtime, element, { data, config, locale })`. The XBlock's
-`student_view` loads `static/js/render.js`, which dynamically imports the built
-bundle and calls `renderBlock` with the block's data, config, and locale.
-
-`renderBlock` mounts the app via `createXBlockRoot` from
-`@opencraft/xblock-react-utils`, which attaches a shadow root to the block's
-element and loads Paragon styles without affecting the LMS / Studio page around
-it:
-
-- Paragon core and theme stylesheets (including brand overrides) are discovered
-  from `config.mfe_config_api` (derived from `LMS_ROOT_URL`), with jsDelivr CDN
-  fallbacks when unavailable.
-- The block's own styles live in `src/App.css` and
-  `src/components/FlashCard.css`, imported with `?inline` and passed to
-  `createXBlockRoot` via `styles`.
-- A nested `IntlProvider` in `src/main.tsx` supplies `locale` and
-  `getMessages()` (since `createXBlockRoot` defaults its outer `IntlProvider` to
-  `"en"`).
-- Overlays such as tooltips must be rendered into the block (e.g.
-  with the `container` prop) rather than `document.body`, so they remain styled
-  inside the shadow root.
+- The React app is bundled using Vite in library mode. It exports a `renderBlock`
+entrypoint that's executed by the XBlock JS runtime, with all the necesary data.
+- It uses the `@opencraft/xblock-react-utils` library to create construct a shadow
+DOM and provide theming support for the XBlock using MFE theme URLs. It also
+provides isolation of CSS styles to prevent clashing with LMS/CMS' stylesheets.
+- The i18n support is added by generating translation files that plug into existing
+Django translation workflows.
 
 ## Development
 
-```sh
-npm install
-npm run build   # type-checks and writes the bundle to ../public/flashcards.js
-npm run build:watch  # type-checks and rebuilds the bundle on every change
-npm test        # runs the vitest suite
-npm run lint    # oxlint
-npm run format  # oxfmt
-```
+This repository uses NPM workspaces to organize multiple NPM packages and it auto
+detect this directory as one of the workspaces.
 
-The build output in `../public/` is git-ignored similar to other NPM workspaces.
+### Workflow
+
+* Install and start the build in watch mode to regenrate `public/flashCard.js` on every
+change.
+    ```sh
+    npm install
+    npm run build:watch
+    
+    ```
+* Refresh the browser with cache-disabled to test the changes.
+* Once changes are in place, verify the quality with:
+    ```sh
+    npm test 
+    npm run lint
+    npm run format
+    ```
+* If any changes were made to the `src/messages.ts`, run `npm run i18n_extract` commit the
+result. A CI test fails when the file is out of date.
+
+**NOTE:** The build output in `../public/` is git-ignored similar to other NPM workspaces.
 
 ## Translations
 
 The frontend uses react-intl, with all messages defined in `src/messages.ts`.
-The Open edX translation pipeline for XBlocks only extracts gettext calls from
-Python and JavaScript files, so the messages travel through it as follows:
+But, there is no supported way for exposing these messages for translation as
+the Open edX translation pipeline for XBlocks only extracts `gettext` calls from
+Python and JavaScript files.
+
+In order to make the React strings available for translation:
 
 1. `npm run i18n_extract` extracts the messages with formatjs, and writes each
    one as a `gettext("<defaultMessage>")` call in `i18n/messages.js`, with its
-   `description` as a translator comment. That file is never run or bundled.
-   Run the script after changing any message, and commit the result: a test
-   fails when the file is out of date.
+   `description` as a translator comment. *That file is never run or bundled.*
 2. The repository's `make extract_translations` extracts the strings from
    `i18n/messages.js` like any other JavaScript file, into the block's
    `django.po`, which is translated with the rest of the block's strings.
@@ -57,5 +56,5 @@ Python and JavaScript files, so the messages travel through it as follows:
 4. `src/i18n.ts` translates each message by looking up its `defaultMessage` in
    that catalog, and passes the result to react-intl's `IntlProvider`.
 
-Define new messages in `src/messages.ts`: messages defined elsewhere are not
-translated at runtime, and a test fails if there are any.
+**NOTE:** Define all new messages in `src/messages.ts`. Messages defined elsewhere
+are not translated at runtime.
