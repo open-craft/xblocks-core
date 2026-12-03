@@ -143,7 +143,7 @@ function App({ cards, displayName, isShuffled }: AppProps) {
       </div>
       <Row className="flashcards-header">
         <Col>
-          <h1>{titleText}</h1>
+          <h3>{titleText}</h3>
         </Col>
       </Row>
       <Row className="flashcards-content">
@@ -159,7 +159,7 @@ function App({ cards, displayName, isShuffled }: AppProps) {
           <div className="flashcards-startpage">
             <h3>{formatMessage(messages.startMsg)}</h3>
             <Button
-              variant="brand"
+              variant="primary"
               onClick={startGame}
               disabled={totalCards === 0}
             >

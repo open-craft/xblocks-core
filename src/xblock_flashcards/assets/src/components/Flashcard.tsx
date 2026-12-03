@@ -12,7 +12,7 @@ interface FlashCardProps {
 
 const getImageUrl = (side: CardSide) => side.image.url.trim();
 
-const getImageAlt = (side: CardSide) => side.image.alt || side.text;
+const getImageAlt = (side: CardSide) => side.image.alt;
 
 const FlashCard = forwardRef<HTMLDivElement, FlashCardProps>(
   ({ card, announce }, ref) => {
@@ -76,10 +76,10 @@ const FlashCard = forwardRef<HTMLDivElement, FlashCardProps>(
             aria-hidden={isFlipped}
           >
             <div className="flashcard-content" title={card.front.text}>
-              <h3>{card.front.text}</h3>
               {frontImageUrl && (
                 <img src={frontImageUrl} alt={getImageAlt(card.front)} />
               )}
+              <h4>{card.front.text}</h4>
             </div>
           </Card>
           <Card
@@ -87,10 +87,10 @@ const FlashCard = forwardRef<HTMLDivElement, FlashCardProps>(
             aria-hidden={!isFlipped}
           >
             <div className="flashcard-content" title={card.back.text}>
-              <h3>{card.back.text}</h3>
               {backImageUrl && (
                 <img src={backImageUrl} alt={getImageAlt(card.back)} />
               )}
+              <h4>{card.back.text}</h4>
             </div>
           </Card>
         </div>

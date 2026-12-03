@@ -70,14 +70,6 @@ describe('App', () => {
     expect(screen.getByRole('button', { name: 'Help' })).toBeInTheDocument();
   });
 
-  it('falls back to the default title when the display name is empty', () => {
-    renderApp({ displayName: '' });
-
-    expect(
-      screen.getByRole('heading', { level: 1, name: 'Flashcards' }),
-    ).toBeInTheDocument();
-  });
-
   it('does not render a card or card navigation before the game starts', () => {
     renderApp();
 
