@@ -300,3 +300,13 @@ def test_studio_save_rejects_invalid_payload():
 
     assert response.status_code == 400
     assert "error" in response.json  # pylint: disable=no-member
+
+
+def test_resources_dir_and_open_local_resource():
+    """Test get_resources_dir aligns with Ulmo XBlockPackageStorage while open_local_resource still resolves."""
+    assert FlashcardsXBlock.resources_dir == ""
+    assert FlashcardsXBlock.get_resources_dir() == "flashcards"
+    with FlashcardsXBlock.open_local_resource("public/flashcards.js") as handle:
+        assert len(handle.read()) > 0
+    with FlashcardsXBlock.open_local_resource("public/flashcardsStudio.js") as handle:
+        assert len(handle.read()) > 0

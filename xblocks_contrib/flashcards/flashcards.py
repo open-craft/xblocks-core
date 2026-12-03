@@ -37,6 +37,18 @@ class FlashcardsXBlock(XBlock):
     # The frontend reads its translations from ``window.XBlockFlashcardsI18N``.
     i18n_js_namespace = "XBlockFlashcardsI18N"
 
+    @classmethod
+    def get_resources_dir(cls):
+        """
+        Return the resource directory relative to `xblocks_contrib` for edx-platform's
+        `XBlockPackageStorage`.
+
+        Keeping cls.resources_dir = "" preserves `XBlock.open_local_resource()`, while
+        returning "flashcards" here ensures `collectstatic` places assets under
+        `xblock/resources/xblocks_contrib.flashcards/public/`.
+        """
+        return "flashcards"
+
     display_name = String(
         default=_("Flashcards"),
         scope=Scope.settings,
