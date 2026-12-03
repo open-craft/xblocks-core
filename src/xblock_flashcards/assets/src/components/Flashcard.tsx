@@ -79,7 +79,7 @@ const FlashCard = forwardRef<HTMLDivElement, FlashCardProps>(
               {frontImageUrl && (
                 <img src={frontImageUrl} alt={getImageAlt(card.front)} />
               )}
-              <h4>{card.front.text}</h4>
+              <p className="mb-0">{card.front.text}</p>
             </div>
           </Card>
           <Card
@@ -90,7 +90,7 @@ const FlashCard = forwardRef<HTMLDivElement, FlashCardProps>(
               {backImageUrl && (
                 <img src={backImageUrl} alt={getImageAlt(card.back)} />
               )}
-              <h4>{card.back.text}</h4>
+              <p className="mb-0">{card.back.text}</p>
             </div>
           </Card>
         </div>

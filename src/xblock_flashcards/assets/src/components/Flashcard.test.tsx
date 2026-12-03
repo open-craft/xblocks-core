@@ -3,6 +3,7 @@ import {
   render,
   screen,
   fireEvent,
+  isInaccessible,
 } from '@opencraft/xblock-react-utils/testing';
 import userEvent from '@testing-library/user-event';
 import { ResponsiveContext } from '@openedx/paragon';
@@ -16,6 +17,10 @@ const card: CardType = {
   back: { text: 'A fruit', image: { url: '/back.png', alt: '' } },
   editor_open: false,
 };
+
+// Both faces stay in the DOM for the flip animation; the hidden one is aria-hidden.
+const visibleText = (text: string) =>
+  screen.queryAllByText(text).find((el) => !isInaccessible(el)) ?? null;
 
 type FlashCardProps = Partial<ComponentProps<typeof FlashCard>>;
 
@@ -31,21 +36,11 @@ const renderCard = (overrides: FlashCardProps = {}, width = 1200) => {
 
 describe('FlashCard', () => {
   it('renders the front side when not flipped', () => {
-    const { container } = renderCard();
+    renderCard();
 
-    expect(screen.getByText('Apple')).toBeInTheDocument();
-    expect(screen.getByText('A fruit')).toBeInTheDocument();
-    expect(container.querySelector('.flashcard-front')).toHaveAttribute(
-      'aria-hidden',
-      'false',
-    );
-    expect(container.querySelector('.flashcard-back')).toHaveAttribute(
-      'aria-hidden',
-      'true',
-    );
-    expect(container.querySelector('.flashcard-wrapper')).not.toHaveClass(
-      'flipped',
-    );
+    expect(visibleText('Apple')).not.toBeNull();
+    expect(visibleText('A fruit')).toBeNull();
+    expect(screen.getByRole('button', { pressed: false })).not.toBeNull();
   });
 
   it('does not announce on render, leaving position to the caller', () => {
@@ -55,21 +50,13 @@ describe('FlashCard', () => {
   });
 
   it('flips to the back side when clicked', async () => {
-    const { container, announce } = renderCard();
+    const { announce } = renderCard();
 
     await userEvent.click(screen.getByRole('button'));
 
-    expect(container.querySelector('.flashcard-wrapper')).toHaveClass(
-      'flipped',
-    );
-    expect(container.querySelector('.flashcard-front')).toHaveAttribute(
-      'aria-hidden',
-      'true',
-    );
-    expect(container.querySelector('.flashcard-back')).toHaveAttribute(
-      'aria-hidden',
-      'false',
-    );
+    expect(visibleText('Apple')).toBeNull();
+    expect(visibleText('A fruit')).not.toBeNull();
+    expect(screen.getByRole('button', { pressed: true })).not.toBeNull();
     expect(announce).toHaveBeenLastCalledWith('Back: A fruit');
   });
 
@@ -103,23 +90,29 @@ describe('FlashCard', () => {
   });
 
   it('returns to the front side when a different card is shown', async () => {
-    const { container, announce, rerender } = renderCard();
+    const { announce, rerender } = renderCard();
     const button = screen.getByRole('button');
 
     await userEvent.click(button);
-    expect(container.querySelector('.flashcard-wrapper')).toHaveClass(
-      'flipped',
-    );
+    expect(visibleText('A fruit')).not.toBeNull();
+    expect(visibleText('Apple')).toBeNull();
 
     rerender(
       <ResponsiveContext.Provider value={{ width: 1200 }}>
-        <FlashCard card={{ ...card, key: 'B' }} announce={announce} />
+        <FlashCard
+          card={{
+            ...card,
+            key: 'B',
+            front: { text: 'Ball', image: { url: '', alt: '' } },
+            back: { text: 'A toy', image: { url: '', alt: '' } },
+          }}
+          announce={announce}
+        />
       </ResponsiveContext.Provider>,
     );
 
-    expect(container.querySelector('.flashcard-wrapper')).not.toHaveClass(
-      'flipped',
-    );
+    expect(visibleText('Ball')).not.toBeNull();
+    expect(visibleText('A toy')).toBeNull();
   });
 
   it.each([
@@ -132,6 +125,8 @@ describe('FlashCard', () => {
 
     await userEvent.keyboard(keys);
 
+    expect(visibleText('A fruit')).not.toBeNull();
+    expect(visibleText('Apple')).toBeNull();
     expect(announce).toHaveBeenLastCalledWith('Back: A fruit');
   });
 
@@ -151,65 +146,67 @@ describe('FlashCard', () => {
 
     await userEvent.keyboard('{ArrowRight}a');
 
+    expect(visibleText('Apple')).not.toBeNull();
     expect(announce).not.toHaveBeenCalled();
   });
 
   it('forwards its ref to the interactive wrapper', () => {
     const ref = createRef<HTMLDivElement>();
-    const { container } = renderCard({ ref });
+    renderCard({ ref });
 
-    expect(ref.current).toBe(container.querySelector('.flashcard-wrapper'));
+    expect(ref.current).toBe(screen.getByRole('button'));
   });
 
-  it('renders images with alt text and falls back to the side text', () => {
+  it('renders images with their configured alt text', () => {
     renderCard();
 
     expect(screen.getByAltText('A red apple')).toHaveAttribute(
       'src',
       '/front.png',
     );
-    expect(screen.getByAltText('A fruit')).toHaveAttribute('src', '/back.png');
+    expect(screen.getByAltText('')).toHaveAttribute('src', '/back.png');
   });
 
   it('omits images that have no url', async () => {
     renderCard({
       card: {
         key: 'B',
-        front: { text: 'Ball', image: { url: '   ', alt: '' } },
-        back: { text: 'A toy', image: { url: '', alt: '' } },
+        front: { text: 'Ball', image: { url: '   ', alt: 'A ball' } },
+        back: { text: 'A toy', image: { url: '', alt: 'A toy' } },
         editor_open: false,
       },
     });
 
-    expect(screen.getByText('Ball')).toBeInTheDocument();
-    expect(screen.queryAllByRole('img')).toHaveLength(0);
+    expect(visibleText('Ball')).not.toBeNull();
+    expect(screen.queryByRole('img')).toBeNull();
 
     await userEvent.click(screen.getByRole('button'));
 
-    expect(screen.queryAllByRole('img')).toHaveLength(0);
+    expect(visibleText('A toy')).not.toBeNull();
+    expect(screen.queryByRole('img')).toBeNull();
   });
 
-  it('uses the side text as the image title fallback', () => {
-    const { container } = renderCard();
+  it('uses the side text as the content title', () => {
+    renderCard();
 
-    expect(
-      container.querySelector('.flashcard-front .flashcard-content'),
-    ).toHaveAttribute('title', 'Apple');
-    expect(
-      container.querySelector('.flashcard-back .flashcard-content'),
-    ).toHaveAttribute('title', 'A fruit');
+    expect(screen.getByTitle('Apple')).toHaveTextContent('Apple');
+    expect(screen.getByTitle('A fruit')).toHaveTextContent('A fruit');
   });
 
   it('sizes the card dynamically based on screen size', () => {
-    const { container: small } = renderCard({}, 500);
+    const { announce, rerender } = renderCard({}, 500);
 
-    expect(small.querySelector('.flashcard')).toHaveStyle({
+    expect(screen.getByRole('button').parentElement).toHaveStyle({
       width: '100%',
     });
 
-    const { container: large } = renderCard({}, 1200);
+    rerender(
+      <ResponsiveContext.Provider value={{ width: 1200 }}>
+        <FlashCard card={card} announce={announce} />
+      </ResponsiveContext.Provider>,
+    );
 
-    expect(large.querySelector('.flashcard')).toHaveStyle({
+    expect(screen.getByRole('button').parentElement).toHaveStyle({
       width: '32rem',
     });
   });

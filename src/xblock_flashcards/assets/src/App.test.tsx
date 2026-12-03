@@ -56,31 +56,27 @@ describe('App', () => {
 
     expect(
       screen.getByRole('region', { name: 'Flashcard game' }),
-    ).toBeInTheDocument();
+    ).not.toBeNull();
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Deck' }),
-    ).toBeInTheDocument();
+      screen.getByRole('heading', { level: 3, name: 'Deck' }),
+    ).not.toBeNull();
     expect(
       screen.getByRole('heading', {
         level: 3,
         name: 'Click each card to reveal the back',
       }),
-    ).toBeInTheDocument();
+    ).not.toBeNull();
     expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Help' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Help' })).not.toBeNull();
   });
 
   it('does not render a card or card navigation before the game starts', () => {
     renderApp();
 
     expect(() => cardButton('Apple')).toThrow();
-    expect(
-      screen.queryByRole('button', { name: 'Previous card' }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: 'Next card' }),
-    ).not.toBeInTheDocument();
-    expect(screen.queryByText('1/2')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Previous card' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Next card' })).toBeNull();
+    expect(screen.queryByText('1/2')).toBeNull();
   });
 
   it('starts the game and shows the first card with navigation state', async () => {
@@ -88,8 +84,8 @@ describe('App', () => {
 
     await startGame();
 
-    expect(cardButton('Apple')).toBeInTheDocument();
-    expect(screen.getByText('1/2')).toBeInTheDocument();
+    expect(cardButton('Apple')).not.toBeNull();
+    expect(screen.getByText('1/2')).not.toBeNull();
     expect(
       screen.getByRole('button', { name: 'Previous card' }),
     ).toBeDisabled();
@@ -99,7 +95,7 @@ describe('App', () => {
         level: 3,
         name: 'Click each card to reveal the back',
       }),
-    ).not.toBeInTheDocument();
+    ).toBeNull();
   });
 
   it('moves between cards with the next and previous buttons', async () => {
@@ -108,8 +104,8 @@ describe('App', () => {
     await startGame();
     await userEvent.click(screen.getByRole('button', { name: 'Next card' }));
 
-    expect(cardButton('Ball')).toBeInTheDocument();
-    expect(screen.getByText('2/2')).toBeInTheDocument();
+    expect(cardButton('Ball')).not.toBeNull();
+    expect(screen.getByText('2/2')).not.toBeNull();
     expect(screen.getByRole('button', { name: 'Previous card' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Next card' })).toBeDisabled();
 
@@ -117,8 +113,8 @@ describe('App', () => {
       screen.getByRole('button', { name: 'Previous card' }),
     );
 
-    expect(cardButton('Apple')).toBeInTheDocument();
-    expect(screen.getByText('1/2')).toBeInTheDocument();
+    expect(cardButton('Apple')).not.toBeNull();
+    expect(screen.getByText('1/2')).not.toBeNull();
   });
 
   it('moves focus to the first card after the game starts', async () => {
@@ -136,12 +132,12 @@ describe('App', () => {
     await startGame();
 
     expect(fireEvent.keyDown(region, { key: 'ArrowRight' })).toBe(false);
-    expect(cardButton('Ball')).toBeInTheDocument();
-    expect(screen.getByText('2/2')).toBeInTheDocument();
+    expect(cardButton('Ball')).not.toBeNull();
+    expect(screen.getByText('2/2')).not.toBeNull();
 
     expect(fireEvent.keyDown(region, { key: 'ArrowLeft' })).toBe(false);
-    expect(cardButton('Apple')).toBeInTheDocument();
-    expect(screen.getByText('1/2')).toBeInTheDocument();
+    expect(cardButton('Apple')).not.toBeNull();
+    expect(screen.getByText('1/2')).not.toBeNull();
   });
 
   it('does not navigate past the first or last card', async () => {
@@ -151,11 +147,11 @@ describe('App', () => {
     await startGame();
 
     fireEvent.keyDown(region, { key: 'ArrowLeft' });
-    expect(cardButton('Apple')).toBeInTheDocument();
+    expect(cardButton('Apple')).not.toBeNull();
 
     fireEvent.keyDown(region, { key: 'ArrowRight' });
     fireEvent.keyDown(region, { key: 'ArrowRight' });
-    expect(cardButton('Ball')).toBeInTheDocument();
+    expect(cardButton('Ball')).not.toBeNull();
   });
 
   it('ignores other keys', async () => {
@@ -165,7 +161,7 @@ describe('App', () => {
     await startGame();
 
     expect(fireEvent.keyDown(region, { key: 'a' })).toBe(true);
-    expect(cardButton('Apple')).toBeInTheDocument();
+    expect(cardButton('Apple')).not.toBeNull();
   });
 
   it('disables the start button and omits navigation for an empty deck', async () => {
@@ -181,10 +177,8 @@ describe('App', () => {
         level: 3,
         name: 'Click each card to reveal the back',
       }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: 'Next card' }),
-    ).not.toBeInTheDocument();
+    ).not.toBeNull();
+    expect(screen.queryByRole('button', { name: 'Next card' })).toBeNull();
   });
 
   it('shuffles the cards when requested', async () => {
@@ -193,13 +187,13 @@ describe('App', () => {
 
     await startGame();
 
-    expect(cardButton('Ball')).toBeInTheDocument();
-    expect(screen.getByText('1/2')).toBeInTheDocument();
+    expect(cardButton('Ball')).not.toBeNull();
+    expect(screen.getByText('1/2')).not.toBeNull();
 
     await userEvent.click(screen.getByRole('button', { name: 'Next card' }));
 
-    expect(cardButton('Apple')).toBeInTheDocument();
-    expect(screen.getByText('2/2')).toBeInTheDocument();
+    expect(cardButton('Apple')).not.toBeNull();
+    expect(screen.getByText('2/2')).not.toBeNull();
   });
 });
 

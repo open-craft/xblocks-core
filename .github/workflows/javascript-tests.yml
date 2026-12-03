@@ -69,8 +69,10 @@ jobs:
       - name: Install npm dependencies
         run: npm ci
 
-      # React frontends write their messages to a file that `make extract_translations`
-      # reads (e.g. src/xblock_flashcards/assets/i18n/messages.js). It must be committed.
+      # The Python translation pipeline (`make extract_translations`) can't read the React
+      # sources directly, so `npm run i18n_extract` exports each frontend's messages to a
+      # committed file (e.g. src/xblock_flashcards/assets/i18n/messages.js) that it can read.
+      # Fail if that file is out of date with the source.
       - name: Extract frontend translations
         run: npm run i18n_extract
 

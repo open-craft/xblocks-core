@@ -18,10 +18,12 @@ def make_block(**fields: str) -> FlashcardsXBlock:
     return FlashcardsXBlock(ToyRuntime(), scope_ids=scope_ids, field_data=DictFieldData(data=fields))
 
 
-def test_defaults_render():
+def test_defaults_render(monkeypatch):
     """Test the student view initializes the React app with the block data."""
+    monkeypatch.setattr(settings, "LMS_ROOT_URL", "http://localhost:8000", raising=False)
     block = make_block()
-    frag = block.student_view().to_dict()
+    with override("en-us"):
+        frag = block.student_view().to_dict()
 
     assert frag["js_init_fn"] == "FlashCardsXBlock"
     init_args = frag["json_init_args"]
@@ -34,7 +36,6 @@ def test_defaults_render():
     assert init_args["config"] == {
         "mfe_config_api": "http://localhost:8000/api/mfe_config/v1?mfe=learning",
     }
-    # The active language, which is LANGUAGE_CODE in the test settings.
     assert init_args["locale"] == "en-us"
 
 
