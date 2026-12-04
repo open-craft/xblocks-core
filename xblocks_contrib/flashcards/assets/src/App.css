@@ -1,0 +1,21 @@
+.flashcards-block {
+  height: 100%;
+  margin: var(--pgn-spacing-spacer-4);
+  padding: var(--pgn-spacing-spacer-4);
+
+  --flashcards-min-height: 24rem;
+}
+
+.flashcards-startpage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--pgn-spacing-spacer-5);
+  min-height: var(--flashcards-min-height);
+  width: 100%;
+}
+
+.flashcards-startpage h3 {
+  color: var(--pgn-color-primary-500);
+}

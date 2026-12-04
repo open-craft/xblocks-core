@@ -13,6 +13,14 @@ Change Log
 
 Unreleased
 **********
+0.6.0+opencraft.ulmo.1 – 2026-12-03
+**********************************************
+
+Added
+=====
+
+* Backported the React + Paragon ``openedx_flashcards`` XBlock (``xblocks_contrib/flashcards``) for Ulmo, including the student view, self-contained Studio editor, i18n support, and prebuilt JS artifacts for direct Git URL installation.
+
 0.6.0 – 2025-08-13
 **********************************************
 

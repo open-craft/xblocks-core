@@ -1,0 +1,35 @@
+.flashcards-studio {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 635px;
+  font-family: var(--pgn-typography-font-family-sans-serif, sans-serif);
+}
+
+.flashcards-studio *,
+.flashcards-studio *::before,
+.flashcards-studio *::after {
+  box-sizing: border-box;
+}
+
+.flashcards-studio .pgn__modal-header.studio-header {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--pgn-color-white, #fff);
+  padding: calc(var(--pgn-spacing-modal-inner-padding-base, 1.5rem) / 2)
+    var(--pgn-spacing-modal-header-padding-base-x, 1.5rem);
+  padding-right: 4rem;
+}
+
+.flashcards-studio-body {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.flashcards-studio .pgn__modal-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  background: var(--pgn-color-white, #fff);
+}

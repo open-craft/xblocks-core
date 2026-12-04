@@ -25,6 +25,7 @@ These are the XBlocks being moved here, and each of their statuses:
 * ``discussion`` -- Placeholder
 * ``problem`` -- Placeholder
 * ``video`` -- Placeholder
+* ``openedx_flashcards`` (``xblocks_contrib/flashcards``) -- Backported for Ulmo with self-contained Studio editor
 
 The possible XBlock statuses are:
 
@@ -32,6 +33,33 @@ The possible XBlock statuses are:
 * In Development: We're building and testing this block.
 * Ready to Use: You can try this on your site using the Waffle flag.
 * Done The built-in block has been removed. The setup.py entrypoint has been removed from edx-platform and added to xblock-contrib.
+
+
+Flashcards (Ulmo Backport)
+==========================
+
+The ``openedx_flashcards`` XBlock (``xblocks_contrib/flashcards``) is backported for Open edX Ulmo with a React + Paragon student view and a self-contained Studio editor. Its compiled frontend bundles are tracked in ``xblocks_contrib/flashcards/public/`` so the package can be installed directly from a Git URL without running a Node.js build step during deployment.
+
+Installing and Enabling
+***********************
+
+Install the package directly from the Git repository::
+
+    $ pip install "git+https://github.com/open-craft/xblocks-core.git@<branch-or-tag>"
+
+To use the block in a course, add ``"openedx_flashcards"`` to the course's **Advanced Module List** in Studio (**Settings -> Advanced Settings**).
+
+Building Frontend Assets
+************************
+
+When modifying the React frontend under ``xblocks_contrib/flashcards/assets/``, install dependencies, rebuild the bundles, run tests, and update extracted translation strings from the repository root::
+
+    $ npm install
+    $ npm run build
+    $ npm test
+    $ npm run i18n_extract
+
+Remember to commit any updated files in ``xblocks_contrib/flashcards/public/`` alongside your changes.
 
 
 Developing a new XBlock
