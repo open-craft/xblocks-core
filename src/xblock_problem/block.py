@@ -46,6 +46,7 @@ from xblock.progress import Progress
 from xblock.runtime import KeyValueStore, KvsFieldData
 from xblock.scorable import ScorableXBlockMixin, Score, ShowCorrectness
 
+from xblock_problem import _prototype_react_view as prototype_react_view
 from xblock_problem.capa import responsetypes
 from xblock_problem.capa.capa_problem import LoncapaProblem, LoncapaSystem
 from xblock_problem.capa.inputtypes import Status
@@ -387,6 +388,17 @@ class ProblemBlock(ScorableXBlockMixin, LegacyXmlMixin, XBlock):
         help=_("Source code for LaTeX and Word problems. This feature is not well-supported."), scope=Scope.settings
     )
     use_latex_compiler = Boolean(help=_("Enable LaTeX templates?"), default=False, scope=Scope.settings)
+    matlab_api_key = String(
+        display_name=_("Matlab API key"),
+        help=_(
+            "Enter the API key provided by MathWorks for accessing the MATLAB Hosted Service. "
+            "This key is granted for exclusive use by this course for the specified duration. "
+            "Please do not share the API key with other courses and notify MathWorks immediately "
+            "if you believe the key is exposed or compromised. To obtain a key for your course, "
+            "or to report an issue, please contact moocsupport@mathworks.com"
+        ),
+        scope=Scope.settings,
+    )
     markdown_edited = Boolean(
         help=_("Indicates if the problem was edited using the Markdown editor in the Authoring MFE."),
         scope=Scope.settings,
@@ -428,6 +440,12 @@ class ProblemBlock(ScorableXBlockMixin, LegacyXmlMixin, XBlock):
         except Exception as err:  # pylint: disable=broad-exception-caught
             html = self.handle_fatal_lcp_error(err if show_detailed_errors else None)
         else:
+            # PROTOTYPE (throwaway): opt-in React + Paragon renderer, fail-closed on
+            # the enabled flag plus the one allow-listed usage key; None means
+            # "use the unchanged legacy view".
+            react_fragment = prototype_react_view.build_fragment(self)
+            if react_fragment is not None:
+                return react_fragment
             html = self.get_html()
         fragment = Fragment(html)
         fragment.add_css_url(self.runtime.local_resource_url(self, "public/css/ProblemBlockDisplay.css"))
@@ -481,6 +499,7 @@ class ProblemBlock(ScorableXBlockMixin, LegacyXmlMixin, XBlock):
             "problem_show": self.get_answer,
             "score_update": self.update_score,
             "input_ajax": self.handle_input_ajax,
+            "ungraded_response": self.handle_ungraded_response,
         }
 
         _ = self.runtime.service(self, "i18n").gettext
@@ -536,6 +555,12 @@ class ProblemBlock(ScorableXBlockMixin, LegacyXmlMixin, XBlock):
                 "attempts_used": after_attempts,
             }
         )
+
+        # PROTOTYPE (throwaway): only check/reset requests that opt in *and* target
+        # the allow-listed block get the structured view; everything else keeps the
+        # legacy payload byte-for-byte unchanged.
+        if prototype_react_view.should_attach(self, dispatch, data):
+            prototype_react_view.attach_to_response(self, result)
 
         return json.dumps(result, cls=ComplexEncoder)
 
@@ -607,6 +632,10 @@ class ProblemBlock(ScorableXBlockMixin, LegacyXmlMixin, XBlock):
                 ProblemBlock.markdown,
                 ProblemBlock.use_latex_compiler,
                 ProblemBlock.show_correctness,
+                # Temporarily remove the ability to see MATLAB API key in Studio, as
+                # a pre-cursor to removing it altogether.
+                #   https://github.com/openedx/public-engineering/issues/192
+                ProblemBlock.matlab_api_key,
             ]
         )
         return non_editable_fields
@@ -700,6 +729,7 @@ class ProblemBlock(ScorableXBlockMixin, LegacyXmlMixin, XBlock):
             resources_fs=self.runtime.resources_fs,
             seed=None,
             xqueue=None,
+            matlab_api_key=None,
         )
         try:
             lcp = LoncapaProblem(
@@ -747,7 +777,7 @@ class ProblemBlock(ScorableXBlockMixin, LegacyXmlMixin, XBlock):
         capa_system = LoncapaSystem(
             ajax_url=None,
             # TODO set anonymous_student_id to the anonymous ID of the user which answered each problem
-            # Anonymous ID is required for CodeResponse and some custom problems that include
+            # Anonymous ID is required for Matlab, CodeResponse, and some custom problems that include
             # '$anonymous_student_id' in their XML.
             # For the purposes of this report, we don't need to support those use cases.
             anonymous_student_id=None,
@@ -760,6 +790,7 @@ class ProblemBlock(ScorableXBlockMixin, LegacyXmlMixin, XBlock):
             resources_fs=self.runtime.resources_fs,
             seed=1,
             xqueue=None,
+            matlab_api_key=None,
         )
         _ = capa_system.i18n.gettext
 
@@ -922,6 +953,7 @@ class ProblemBlock(ScorableXBlockMixin, LegacyXmlMixin, XBlock):
             resources_fs=self.runtime.resources_fs,
             seed=seed,  # Why do we do this if we have self.seed?
             xqueue=None if is_studio else xqueue_service,
+            matlab_api_key=self.matlab_api_key,
         )
 
         return LoncapaProblem(
@@ -1604,6 +1636,29 @@ class ProblemBlock(ScorableXBlockMixin, LegacyXmlMixin, XBlock):
         self.publish_grade(grader_response=True)
 
         return {}  # No AJAX return is needed
+
+    def handle_ungraded_response(self, data):
+        """
+        Delivers a response from the XQueue to the capa problem
+
+        The score of the problem will not be updated
+
+        Args:
+            - data (dict) must contain keys:
+                            queuekey - a key specific to this response
+                            xqueue_body - the body of the response
+        Returns:
+            empty dictionary
+
+        No ajax return is needed, so an empty dict is returned
+        """
+        queuekey = data["queuekey"]
+        score_msg = data["xqueue_body"]
+
+        # pass along the xqueue message to the problem
+        self.lcp.ungraded_response(score_msg, queuekey)
+        self.set_state_from_lcp()
+        return {}
 
     def handle_input_ajax(self, data):
         """
