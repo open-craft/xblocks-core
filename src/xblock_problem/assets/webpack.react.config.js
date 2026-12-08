@@ -40,6 +40,12 @@ module.exports = {
         use: ['style-loader', { loader: 'css-loader', options: { url: false } }],
       },
       {
+        // Paragon's barrel imports a few SVG assets (Avatar); inline them so the
+        // prototype bundle stays self-contained.
+        test: /\.(svg|png)$/,
+        type: 'asset/inline',
+      },
+      {
         // Paragon's dist/utils/breakpoints.js imports its breakpoint map from
         // this SCSS module; compile only that module (no theme SCSS pipeline).
         test: /\.module\.scss$/,
