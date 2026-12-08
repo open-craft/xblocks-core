@@ -1,15 +1,26 @@
 """
-PROTOTYPE ONLY (throwaway branch `prototype/problem-paragon-roundtrip`).
+PROTOTYPE ONLY (throwaway branch `prototype/problem-shared-renderer`).
 
-Structured view/action data for a React + Paragon problem renderer that lives inside
-the current `xblocks-core` `ProblemBlock`.
+Structured view/action data for the one React + Paragon problem renderer that two
+mounts share: the existing ProblemBlock inside the LMS unit iframe, and a native
+frontend-base Learning unit content slot with no iframe.
 
-Question this prototype answers: can the *existing* ProblemBlock, inside the
-*existing* LMS unit iframe, render a real single-select CAPA problem with
-React + Paragon from structured data derived from CAPA, submit through the real
-CAPA grading path, show structured feedback, reload with the same selected
-answer and attempts, and leave the legacy view looking at the same persisted
-attempt?
+Question this prototype answers: can one renderer, given only structured view data
+and callbacks, submit a real single-select CAPA problem through the real CAPA
+grading path and show the same answer, feedback and attempts when mounted
+natively in Learning as when mounted in the existing unit iframe?
+
+Two proto-only additions over the iframe-only branch:
+
+- `read_response` backs a read-only handler, `problem_react_view`, that the native
+  mount uses for its first view. It is gated exactly like the HTML/action paths and
+  builds the same view, plus the one thing an iframe gets from its own page and a
+  cross-origin mount cannot read: the JS-readable CSRF cookie value. That value is
+  the browser's own token cookie, as `xblock_view` already returns in its JSON, so
+  the standard Django check still runs on the POST;
+- nothing else changes: the iframe mount still opts in with `react_view=1` on the
+  existing action endpoint, and every non-opted-in block or request keeps the
+  legacy renderer and payload unchanged.
 
 Rules this file deliberately keeps (do not grow them in a prototype):
 - only one `<multiplechoiceresponse>` with exactly one `<choicegroup>`; every
@@ -33,10 +44,12 @@ drop it) and is simply discarded for `react_view` requests.
 from __future__ import annotations
 
 import copy
+import json
 import logging
 import os
 
 from lxml import etree
+from webob import Response
 
 from web_fragments.fragment import Fragment
 
@@ -49,6 +62,8 @@ ENV_VAR = "XBLOCKS_CORE_PROBLEM_REACT_RENDERER"
 BLOCK_ID_ENV_VAR = "XBLOCKS_CORE_PROBLEM_REACT_BLOCK_ID"
 SUPPORTED_ACTIONS = frozenset({"problem_check", "problem_reset"})
 VIEW_SCHEMA = "prototype-react-view/1"
+# Envelope schema of the read-only bridge handler the native Learning mount calls.
+READ_SCHEMA = "prototype-react-read/1"
 
 
 def _enabled_flag():
@@ -272,3 +287,60 @@ def attach_to_response(block, result):
     result.pop("html", None)
     result[REQUEST_KEY] = view
     return True
+
+
+def _csrf_token(request):
+    """
+    The browser's own CSRF cookie value.
+
+    Django's standard CSRF check still runs on the POST this enables; the value is
+    the same token the iframe page reads from its cookie and the same one
+    `xblock_view` returns in its JSON payload. A cross-origin mount cannot read a
+    cookie set on the LMS host, so the bridge hands it back instead.
+    """
+    try:
+        return str(request.cookies.get("csrftoken", "") or "")
+    except Exception:  # pylint: disable=broad-exception-caught
+        log.exception("prototype react view: could not read the CSRF cookie")
+        return ""
+
+
+def _not_found():
+    return Response(
+        json.dumps({"error": "not a prototype react view"}),
+        status=404,
+        content_type="application/json",
+        charset="UTF-8",
+    )
+
+
+def read_response(block, request):
+    """
+    Read-only JSON for the native mount: the same view, plus what the iframe gets
+    from being same-origin (the CSRF cookie value).
+
+    Fail-closed like every other path: an opted-out or unsupported problem and any
+    non-GET request get no data, so this cannot become a general read path.
+    """
+    if request.method not in {"GET", "HEAD"}:
+        return Response(
+            json.dumps({"error": "method not allowed"}),
+            status=405,
+            content_type="application/json",
+            charset="UTF-8",
+        )
+    if not renderer_enabled(block):
+        return _not_found()
+    try:
+        view = build_view(block)
+    except Exception:  # pylint: disable=broad-exception-caught
+        log.exception("prototype react read failed")
+        return _not_found()
+    if view is None:
+        return _not_found()
+    payload = {
+        "schema": READ_SCHEMA,
+        "react_view": view,
+        "csrf_token": _csrf_token(request),
+    }
+    return Response(json.dumps(payload), content_type="application/json", charset="UTF-8")

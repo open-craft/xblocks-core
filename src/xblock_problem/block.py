@@ -2630,6 +2630,17 @@ class ProblemBlock(ScorableXBlockMixin, LegacyXmlMixin, XBlock):
         response_data = self.handle_ajax(suffix, request_post)
         return Response(response_data, content_type="application/json", charset="UTF-8")
 
+    @XBlock.handler
+    def problem_react_view(self, request, suffix=None):  # pylint: disable=unused-argument
+        """
+        PROTOTYPE (throwaway): read-only bridge for the native Learning mount.
+
+        Gated inside `_prototype_react_view.read_response` exactly like the fragment
+        and action paths: only the enabled flag plus the one allow-listed usage key
+        get any data, and the view is built for the requesting learner.
+        """
+        return prototype_react_view.read_response(self, request)
+
 
 class GradingMethodHandler:
     """
