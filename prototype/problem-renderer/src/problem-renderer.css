@@ -1,0 +1,20 @@
+/*
+ * PROTOTYPE ONLY. Layout for the shared problem renderer and nothing else:
+ * no design tokens and no Paragon theme imports, so each host's theme applies.
+ * The native Learning mount gets its tokens from the site; the LMS iframe mount
+ * gets Paragon's default theme from its own adapter.
+ */
+.proto-problem .proto-problem-choices {
+  border: 0;
+  padding: 0;
+  margin: 1rem 0 0;
+}
+
+.proto-problem .proto-problem-choice-label {
+  display: inline-block;
+}
+
+.proto-problem .proto-problem-description {
+  font-size: 0.875rem;
+  opacity: 0.8;
+}
