@@ -7,4 +7,5 @@ edx-opaque-keys
 nh3
 oauthlib
 openedx-django-pyfs
+pydantic
 XBlock

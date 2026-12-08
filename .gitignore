@@ -71,3 +71,13 @@ requirements/private.txt
 *.mo
 *.pot
 *.po
+
+# Node.js / npm
+node_modules/
+**/node_modules/
+npm-debug.log*
+.npm/
+**/*.tsbuildinfo
+
+# Note: xblocks_contrib/flashcards/public/ build artifacts are intentionally tracked
+# so this Ulmo backport branch can be installed directly from a git URL.
