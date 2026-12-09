@@ -1,26 +1,29 @@
 """
-PROTOTYPE ONLY (throwaway branch `prototype/problem-shared-renderer`).
+PROTOTYPE ONLY (throwaway branch `prototype/problem-nested-iframe`).
 
-Structured view/action data for the one React + Paragon problem renderer that two
-mounts share: the existing ProblemBlock inside the LMS unit iframe, and a native
-frontend-base Learning unit content slot with no iframe.
+Structured view/action data for the nested-iframe problem mount: the opted-in
+ProblemBlock renders a small iframe whose child page is a frontend-base route on
+the Learning site, and the block's own fragment page (the LMS unit page) brokers
+every CAPA action for it.
 
-Question this prototype answers: can one renderer, given only structured view data
-and callbacks, submit a real single-select CAPA problem through the real CAPA
-grading path and show the same answer, feedback and attempts when mounted
-natively in Learning as when mounted in the existing unit iframe?
+Question this prototype answers: can one block render a React + Paragon problem in
+its own iframe, inside a unit that keeps every other block, without giving the
+child page any LMS credentials?
 
-Two proto-only additions over the iframe-only branch:
+Shape on purpose, not a framework:
 
-- `read_response` backs a read-only handler, `problem_react_view`, that the native
-  mount uses for its first view. It is gated exactly like the HTML/action paths and
-  builds the same view, plus the one thing an iframe gets from its own page and a
-  cross-origin mount cannot read: the JS-readable CSRF cookie value. That value is
-  the browser's own token cookie, as `xblock_view` already returns in its JSON, so
-  the standard Django check still runs on the POST;
-- nothing else changes: the iframe mount still opts in with `react_view=1` on the
-  existing action endpoint, and every non-opted-in block or request keeps the
-  legacy renderer and payload unchanged.
+- the child page gets the view over `postMessage` and sends submit/reset/resize
+  messages back; it never calls the LMS, so it needs no cookie, no CSRF token and
+  no CORS grant;
+- the block's page is same-origin with the LMS, so it keeps the existing session
+  cookie, reads the existing `csrftoken` cookie and posts to the existing
+  `xmodule_handler` route with `react_view=1`;
+- the bridge is created per block from this fragment's init args and only accepts
+  messages from that one iframe's contentWindow and the one configured child
+  origin. There is no shared bus and no wildcard targetOrigin;
+- every non-opted-in block or request keeps the legacy renderer and payload
+  unchanged, and an unsupported problem renders the legacy view for the whole
+  block.
 
 Rules this file deliberately keeps (do not grow them in a prototype):
 - only one `<multiplechoiceresponse>` with exactly one `<choicegroup>`; every
@@ -44,12 +47,12 @@ drop it) and is simply discarded for `react_view` requests.
 from __future__ import annotations
 
 import copy
-import json
 import logging
 import os
+from html import escape
+from urllib.parse import quote, urlsplit
 
 from lxml import etree
-from webob import Response
 
 from web_fragments.fragment import Fragment
 
@@ -60,10 +63,14 @@ log = logging.getLogger(__name__)
 REQUEST_KEY = "react_view"
 ENV_VAR = "XBLOCKS_CORE_PROBLEM_REACT_RENDERER"
 BLOCK_ID_ENV_VAR = "XBLOCKS_CORE_PROBLEM_REACT_BLOCK_ID"
+# Absolute URL of the frontend-base child page (scheme + host + path, no query).
+APP_URL_ENV_VAR = "XBLOCKS_CORE_PROBLEM_APP_URL"
+# Origin of the page that embeds the child iframe: the LMS page the block renders on.
+PARENT_ORIGIN_ENV_VAR = "XBLOCKS_CORE_PROBLEM_PARENT_ORIGIN"
 SUPPORTED_ACTIONS = frozenset({"problem_check", "problem_reset"})
 VIEW_SCHEMA = "prototype-react-view/1"
-# Envelope schema of the read-only bridge handler the native Learning mount calls.
-READ_SCHEMA = "prototype-react-read/1"
+# Height the iframe starts at, before the child page reports its own.
+DEFAULT_IFRAME_HEIGHT = 320
 
 
 def _enabled_flag():
@@ -251,25 +258,89 @@ def build_view(block):
     }
 
 
+def app_url():
+    """
+    The configured child-page URL, or None when the prototype is not pointed anywhere.
+    """
+    value = os.environ.get(APP_URL_ENV_VAR, "").strip()
+    return value or None
+
+
+def parent_origin():
+    """
+    The configured origin of the page that embeds the child iframe, or None.
+
+    Explicit rather than guessed from a setting or the request: the child page
+    only accepts messages from this origin, and only addresses replies to it.
+    """
+    value = os.environ.get(PARENT_ORIGIN_ENV_VAR, "").strip().rstrip("/")
+    if not value:
+        return None
+    parsed = urlsplit(value)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        return None
+    return f"{parsed.scheme}://{parsed.netloc}"
+
+
+def _app_origin(url):
+    """
+    The exact origin the child iframe must be served from, or None if unusable.
+
+    The bridge compares every incoming `MessageEvent.origin` against this value and
+    uses it as the targetOrigin of every outgoing message, so an unusable setting
+    means no iframe and no bridge rather than a wildcard.
+    """
+    try:
+        parsed = urlsplit(url)
+    except ValueError:
+        return None
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        return None
+    return f"{parsed.scheme}://{parsed.netloc}"
+
+
 def build_fragment(block):
     """
-    Fragment for the React renderer, or None to use the legacy renderer.
-    Never raises: an unsupported or broken problem falls back before the learner acts.
+    Nested-iframe fragment for the React renderer, or None for the legacy renderer.
+
+    Never raises: a missing setting, an unsupported problem or any error falls back
+    to the unchanged legacy view before the learner acts.
     """
     if not renderer_enabled(block):
+        return None
+    url = app_url()
+    if url is None:
+        return None
+    origin = _app_origin(url)
+    if origin is None:
+        return None
+    embedder_origin = parent_origin()
+    if embedder_origin is None:
         return None
     try:
         view = build_view(block)
         if view is None:
             return None
-        fragment = Fragment('<div class="xblock-problem-react"></div>')
-        fragment.add_javascript_url(
-            block.runtime.local_resource_url(block, "public/js/ProblemReactDisplay.js")
+        separator = "&" if "?" in url else "?"
+        iframe_url = f"{url}{separator}parentOrigin={quote(embedder_origin, safe='')}"
+        fragment = Fragment(
+            '<div class="xblock-problem-iframe">'
+            f'<iframe class="xblock-problem-iframe-frame" src="{escape(iframe_url, quote=True)}" '
+            f'title="{escape(block.display_name_with_default, quote=True)}" '
+            f'style="width: 100%; height: {DEFAULT_IFRAME_HEIGHT}px; border: 0; display: block;">'
+            "</iframe>"
+            "</div>"
         )
-        fragment.initialize_js("ProblemReactRenderer", view)
+        fragment.add_javascript_url(
+            block.runtime.local_resource_url(block, "public/js/ProblemIframeBridge.js")
+        )
+        fragment.initialize_js(
+            "ProblemIframeBridge",
+            {"view": view, "childOrigin": origin, "blockId": str(block.usage_key)},
+        )
         return fragment
     except Exception:  # pylint: disable=broad-exception-caught
-        log.exception("prototype react renderer failed; falling back to legacy HTML")
+        log.exception("prototype nested iframe failed; falling back to legacy HTML")
         return None
 
 
@@ -289,58 +360,3 @@ def attach_to_response(block, result):
     return True
 
 
-def _csrf_token(request):
-    """
-    The browser's own CSRF cookie value.
-
-    Django's standard CSRF check still runs on the POST this enables; the value is
-    the same token the iframe page reads from its cookie and the same one
-    `xblock_view` returns in its JSON payload. A cross-origin mount cannot read a
-    cookie set on the LMS host, so the bridge hands it back instead.
-    """
-    try:
-        return str(request.cookies.get("csrftoken", "") or "")
-    except Exception:  # pylint: disable=broad-exception-caught
-        log.exception("prototype react view: could not read the CSRF cookie")
-        return ""
-
-
-def _not_found():
-    return Response(
-        json.dumps({"error": "not a prototype react view"}),
-        status=404,
-        content_type="application/json",
-        charset="UTF-8",
-    )
-
-
-def read_response(block, request):
-    """
-    Read-only JSON for the native mount: the same view, plus what the iframe gets
-    from being same-origin (the CSRF cookie value).
-
-    Fail-closed like every other path: an opted-out or unsupported problem and any
-    non-GET request get no data, so this cannot become a general read path.
-    """
-    if request.method not in {"GET", "HEAD"}:
-        return Response(
-            json.dumps({"error": "method not allowed"}),
-            status=405,
-            content_type="application/json",
-            charset="UTF-8",
-        )
-    if not renderer_enabled(block):
-        return _not_found()
-    try:
-        view = build_view(block)
-    except Exception:  # pylint: disable=broad-exception-caught
-        log.exception("prototype react read failed")
-        return _not_found()
-    if view is None:
-        return _not_found()
-    payload = {
-        "schema": READ_SCHEMA,
-        "react_view": view,
-        "csrf_token": _csrf_token(request),
-    }
-    return Response(json.dumps(payload), content_type="application/json", charset="UTF-8")

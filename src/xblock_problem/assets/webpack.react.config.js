@@ -1,17 +1,19 @@
 /* eslint-env node */
 /**
- * PROTOTYPE ONLY (throwaway branch `prototype/problem-paragon-roundtrip`).
+ * PROTOTYPE ONLY (throwaway branch `prototype/problem-nested-iframe`).
  *
- * Separate webpack config for the React + Paragon problem renderer. It is kept
- * out of webpack.config.js on purpose: that config's string-replace loader
- * rewrites legacy RequireJS/jQuery modules and must not touch React sources.
+ * Separate webpack config for the nested-iframe bridge. It is kept out of
+ * webpack.config.js on purpose: that config's string-replace loader rewrites
+ * legacy RequireJS/jQuery modules and must not touch these sources.
  */
 const path = require('path');
 
 module.exports = {
   context: __dirname,
   entry: {
-    ProblemReactDisplay: ['./static/js/react/index.jsx'],
+    // PROTOTYPE: the LMS-side bridge for the nested-iframe mount. No React here on
+    // purpose: the renderer lives in the child page, on the Learning site.
+    ProblemIframeBridge: ['./static/js/react-iframe/bridge.js'],
   },
   output: {
     filename: '[name].js',
