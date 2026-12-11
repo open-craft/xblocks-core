@@ -63,7 +63,7 @@ class FlashcardsXBlock(XBlock):
 
         template_context = {
             "title": self.display_name,
-            "cards": json.dumps(cards),
+            "cards": cards,
             "n_cards": len(cards),
             "data_element_id": data_element_id,
         }

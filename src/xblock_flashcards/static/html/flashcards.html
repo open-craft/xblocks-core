@@ -1,7 +1,7 @@
 {% load i18n %}
 <link href='https://fonts.googleapis.com/css?family=Inter' rel='stylesheet'>
 
-<script type="application/json" id="{{data_element_id}}">{{cards|safe}}</script>
+{{ cards|json_script:data_element_id }}
 
 <div class="openedx-flashcards-xblock" role="region" aria-label="{% trans 'Flashcard game' %}">
     <div class="sr-only" aria-live="assertive" aria-atomic="true" role="alert" id="flashcard-sr-announcements"></div>
