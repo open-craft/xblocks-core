@@ -10,10 +10,11 @@ from web_fragments.fragment import Fragment
 from xblock.core import Response, XBlock
 from xblock.fields import Boolean, List, Scope, String
 
-from .types import Settings
+from .types import Card, Settings
 from .utils import read_resource
 
 
+@XBlock.wants("replace_urls")
 @XBlock.needs("i18n")
 class FlashcardsXBlock(XBlock):
     """
@@ -46,7 +47,18 @@ class FlashcardsXBlock(XBlock):
         """
         The student view for flashcards game.
         """
-        cards = random.sample(self.cards, k=len(self.cards)) if self.is_shuffled else self.cards
+        cards = [
+            Card(**card) for card in (random.sample(self.cards, k=len(self.cards)) if self.is_shuffled else self.cards)
+        ]
+
+        # Uploaded image urls are stored in the portable "/static/path.jpg" format.
+        # This url format cannot be resolved publicly,
+        # so to display the images, we must convert them to public urls here.
+        for card in cards:
+            if card.front.image.url:
+                card.front.image.url = self._expand_static_url(card.front.image.url)
+            if card.back.image.url:
+                card.back.image.url = self._expand_static_url(card.back.image.url)
 
         # to avoid conflicts with other instances of the flashcards block on the same page
         # NOTE: these unique names and the init function shim won't be necessary when the frontend is ported to React
@@ -63,7 +75,7 @@ class FlashcardsXBlock(XBlock):
 
         template_context = {
             "title": self.display_name,
-            "cards": cards,
+            "cards": [card.model_dump() for card in cards],
             "n_cards": len(cards),
             "data_element_id": data_element_id,
         }
@@ -91,6 +103,27 @@ class FlashcardsXBlock(XBlock):
             display_name=self.display_name,
         )
         return Response(json.dumps(settings.model_dump()), content_type="application/json", charset="utf8")
+
+    def _expand_static_url(self, url):
+        """
+        This is required to make URLs like '/static/test-image.png' work (note: that is the
+        only portable URL format for static files that works across export/import and reruns).
+        This method is unfortunately a bit hackish since XBlock does not provide a low-level API
+        for this.
+        """
+        if replace_urls_service := self.runtime.service(self, "replace_urls"):
+            url = replace_urls_service.replace_urls(f'"{url}"')[1:-1]
+        elif hasattr(self.runtime, "course_id"):
+            # edX Studio uses a different runtime for 'studio_view' than 'student_view',
+            # and the 'studio_view' runtime doesn't provide the replace_urls API.
+            try:
+                # pylint: disable=import-outside-toplevel
+                from common.djangoapps.static_replace import replace_static_urls
+
+                url = replace_static_urls(f'"{url}"', None, course_id=self.runtime.course_id)[1:-1]
+            except ImportError:
+                pass
+        return url
 
     @staticmethod
     def workbench_scenarios():
