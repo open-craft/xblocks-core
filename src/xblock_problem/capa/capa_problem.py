@@ -799,6 +799,16 @@ class LoncapaProblem:
         html = contextualize_text(etree.tostring(self._extract_html(self.tree)).decode("utf-8"), self.context)
         return html
 
+    def get_structured_view(self):
+        """
+        PROTOTYPE ONLY: learner-safe structured view built from existing InputTypes.
+
+        No Django templates or InputType.get_html() are called by this path.
+        """
+        from xblock_problem.capa.structured_prototype import build_structured_view
+
+        return build_structured_view(self)
+
     def handle_input_ajax(self, data):
         """
         InputTypes can support specialized AJAX calls. Find the correct input and pass along the correct data
@@ -953,6 +963,79 @@ class LoncapaProblem:
         context["extra_files"] = extra_files or None
         return context
 
+    def _get_input_state(self, problemtree):
+        """
+        Build the shared InputType state for one input XML node.
+
+        Used by both the legacy HTML path (_extract_html) and the structured
+        prototype path so answer/status/feedback policy stays in one place.
+        """
+        problemid = problemtree.get("id")
+        response_data = self.problem_data[problemid]
+
+        status = "unsubmitted"
+        msg = ""
+        hint = ""
+        hintmode = None
+        input_id = problemtree.get("id")
+        answervariable = None
+        if problemid in self.correct_map:
+            pid = input_id
+
+            # If we're withholding correctness, don't show adaptive hints either.
+            # Note that regular, "demand" hints will be shown, if the course author has added them to the problem.
+            if not self.capa_block.correctness_available():
+                status = "submitted"
+            else:
+                # If the the problem has not been saved since the last submit set the status to the
+                # current correctness value and set the message as expected. Otherwise we do not want to
+                # display correctness because the answer may have changed since the problem was graded.
+                if not self.has_saved_answers:
+                    status = self.correct_map.get_correctness(pid)
+                    msg = self.correct_map.get_msg(pid)
+
+                hint = self.correct_map.get_hint(pid)
+                hintmode = self.correct_map.get_hintmode(pid)
+                answervariable = self.correct_map.get_property(pid, "answervariable")
+
+        value = ""
+        if self.student_answers and problemid in self.student_answers:
+            value = self.student_answers[problemid]
+
+        if input_id not in self.input_state:
+            self.input_state[input_id] = {}
+
+        # do the rendering
+        state = {
+            "value": value,
+            "status": status,
+            "id": input_id,
+            "input_state": self.input_state[input_id],
+            "answervariable": answervariable,
+            "response_data": response_data,
+            "has_saved_answers": self.has_saved_answers,
+            "feedback": {
+                "message": msg,
+                "hint": hint,
+                "hintmode": hintmode,
+            },
+        }
+
+        input_type_cls = inputtypes.registry.get_class_for_tag(problemtree.tag)
+        return input_id, state, input_type_cls
+
+    def _build_input(self, problemtree):
+        """
+        Construct and register one InputType from the shared input state.
+
+        Legacy HTML rendering calls this before get_html(); the structured
+        prototype calls the same method and serializes the InputType directly.
+        """
+        input_id, state, input_type_cls = self._get_input_state(problemtree)
+        # save the input type so that we can make ajax calls on it if we need to
+        self.inputs[input_id] = input_type_cls(self.capa_system, problemtree, state)
+        return self.inputs[input_id]
+
     def _extract_html(  # private
         self, problemtree
     ):  # pylint: disable=too-many-locals,too-many-branches,too-many-return-statements
@@ -979,64 +1062,9 @@ class LoncapaProblem:
         if problemtree.tag in html_problem_semantics:
             return None
 
-        problemid = problemtree.get("id")  # my ID
-
         if problemtree.tag in inputtypes.registry.registered_tags():
             # If this is an inputtype subtree, let it render itself.
-            response_data = self.problem_data[problemid]
-
-            status = "unsubmitted"
-            msg = ""
-            hint = ""
-            hintmode = None
-            input_id = problemtree.get("id")
-            answervariable = None
-            if problemid in self.correct_map:
-                pid = input_id
-
-                # If we're withholding correctness, don't show adaptive hints either.
-                # Note that regular, "demand" hints will be shown, if the course author has added them to the problem.
-                if not self.capa_block.correctness_available():
-                    status = "submitted"
-                else:
-                    # If the the problem has not been saved since the last submit set the status to the
-                    # current correctness value and set the message as expected. Otherwise we do not want to
-                    # display correctness because the answer may have changed since the problem was graded.
-                    if not self.has_saved_answers:
-                        status = self.correct_map.get_correctness(pid)
-                        msg = self.correct_map.get_msg(pid)
-
-                    hint = self.correct_map.get_hint(pid)
-                    hintmode = self.correct_map.get_hintmode(pid)
-                    answervariable = self.correct_map.get_property(pid, "answervariable")
-
-            value = ""
-            if self.student_answers and problemid in self.student_answers:
-                value = self.student_answers[problemid]
-
-            if input_id not in self.input_state:
-                self.input_state[input_id] = {}
-
-            # do the rendering
-            state = {
-                "value": value,
-                "status": status,
-                "id": input_id,
-                "input_state": self.input_state[input_id],
-                "answervariable": answervariable,
-                "response_data": response_data,
-                "has_saved_answers": self.has_saved_answers,
-                "feedback": {
-                    "message": msg,
-                    "hint": hint,
-                    "hintmode": hintmode,
-                },
-            }
-
-            input_type_cls = inputtypes.registry.get_class_for_tag(problemtree.tag)
-            # save the input type so that we can make ajax calls on it if we need to
-            self.inputs[input_id] = input_type_cls(self.capa_system, problemtree, state)
-            return self.inputs[input_id].get_html()
+            return self._build_input(problemtree).get_html()
 
         # let each Response render itself
         if problemtree in self.responders:
