@@ -1,9 +1,9 @@
 """
-PROTOTYPE ONLY (throwaway branch prototype/option-a-structured-inputs).
+PROTOTYPE ONLY (throwaway branch prototype/option-a-mixed-content).
 
-Question: can the five basic CAPA controls emit learner-safe structured data
-from the existing InputType construction/state without Django template HTML
-generation, while CAPA remains the only owner of grading and learner state?
+Continues the Option A spike on top of 7cb27f8: preserve ordered authored
+content (prose, images, nested wrappers, trailing content) around multiple
+structured controls while reusing CAPA input construction/state and grading.
 
 This module intentionally serializes only allow-listed fields from the real
 InputType objects produced by LoncapaProblem._build_input(). It never reads
@@ -11,9 +11,11 @@ raw XML attributes/answers and never calls InputType.get_html().
 """
 from __future__ import annotations
 
-from xblock_problem.capa import inputtypes
+from xblock_problem.capa import customrender, inputtypes
+from xblock_problem.capa.capa_problem import html_problem_semantics, html_transforms
+from xblock_problem.capa.util import contextualize_text
 
-SCHEMA = "capa-structured-prototype/1"
+SCHEMA = "capa-structured-prototype/2"
 
 SUPPORTED_INPUT_TAGS = frozenset(
     {
@@ -173,6 +175,104 @@ _SERIALIZERS = {
 }
 
 
+def _walk_authored(node, problem):
+    """Serialize one authored (non-CAPA) element subtree as structured content."""
+    if node.tag == "img":
+        attrs = {str(key): _str(value) for key, value in node.attrib.items()}
+        return [
+            {
+                "kind": "image",
+                "src": attrs.pop("src", ""),
+                "alt": attrs.pop("alt", ""),
+                "attributes": attrs,
+            }
+        ]
+    mapped_tag = html_transforms.get(node.tag, {}).get("tag", node.tag)
+    item = {
+        "kind": "element",
+        "tag": _str(mapped_tag),
+        "attributes": {str(key): _str(value) for key, value in node.attrib.items()},
+        "children": _walk_children(node, problem),
+    }
+    if mapped_tag != node.tag:
+        item["source_tag"] = _str(node.tag)
+    return [item]
+
+
+def _text_item(text):
+    if not text:
+        return None
+    # Ignore pretty-printing whitespace/newlines between XML block elements.
+    if not text.strip() and "\n" in text:
+        return None
+    return {"kind": "text", "text": _str(text)}
+
+
+def _walk_children(parent, problem):
+    items = []
+    text_item = _text_item(parent.text)
+    if text_item is not None:
+        items.append(text_item)
+    for child in parent:
+        if isinstance(child.tag, str):
+            items.extend(_walk_node(child, problem))
+        tail_item = _text_item(child.tail)
+        if tail_item is not None:
+            items.append(tail_item)
+    return items
+
+
+def _walk_node(node, problem):
+    if not isinstance(node.tag, str):
+        return []
+    if node.tag == "script":
+        if "javascript" in (node.get("type") or ""):
+            raise NotImplementedError("javascript script content is outside the prototype scope")
+        return []
+    if node.tag in html_problem_semantics:
+        return []
+    if node.tag in inputtypes.registry.registered_tags():
+        input_obj = problem._build_input(node)  # pylint: disable=protected-access
+        return [
+            {
+                "kind": "input",
+                "input_id": _str(input_obj.input_id),
+                "input": _serialize_input(input_obj),
+            }
+        ]
+    if node in problem.responders:
+        return [
+            {
+                "kind": "response",
+                "response_id": _str(node.get("id")),
+                "children": _walk_children(node, problem),
+            }
+        ]
+    if node.tag in customrender.registry.registered_tags():
+        raise NotImplementedError(f"custom renderer tag is outside the prototype scope: {node.tag}")
+    return _walk_authored(node, problem)
+
+
+def _collect_input_views(items):
+    for item in items:
+        if item["kind"] == "input":
+            yield item["input"]
+        elif item["kind"] == "response":
+            yield from _collect_input_views(item["children"])
+        elif item["kind"] == "element":
+            yield from _collect_input_views(item["children"])
+
+
+def _contextualize(value, context):
+    if isinstance(value, str):
+        return contextualize_text(value, context)
+    if isinstance(value, list):
+        return [_contextualize(item, context) for item in value]
+    if isinstance(value, dict):
+        return {key: _contextualize(item, context) for key, item in value.items()}
+    return value
+
+
 def _serialize_input(input_obj):
     if input_obj.tag not in SUPPORTED_INPUT_TAGS:
         raise NotImplementedError(f"unsupported input tag for prototype: {input_obj.tag}")
@@ -190,27 +290,24 @@ def _serialize_input(input_obj):
 
 def build_structured_view(problem):
     """
-    Build the structured prototype view for a LoncapaProblem.
+    Build the ordered structured prototype view for a LoncapaProblem.
 
     Uses the same LoncapaProblem._build_input() shared with legacy _extract_html,
     so status/feedback/hint and input construction are identical. Unsupported
-    input tags fail closed instead of emitting a partial view.
+    input tags/custom renderers fail closed instead of emitting a partial view.
     """
-    inputs = []
-    for node in problem.tree.iter():
-        if not isinstance(node.tag, str):
-            continue
-        if node.tag in inputtypes.registry.registered_tags():
-            input_obj = problem._build_input(node)  # pylint: disable=protected-access
-            inputs.append(_serialize_input(input_obj))
+    content = _walk_children(problem.tree, problem)
+    inputs = list(_collect_input_views(content))
     if not inputs:
         raise ValueError("no supported CAPA inputs found")
     score = problem.calculate_score()
-    return {
+    view = {
         "schema": SCHEMA,
         "problem_id": _str(problem.problem_id),
+        "content": content,
         "inputs": inputs,
         "score": {"earned": score["score"], "possible": score["total"]},
         "has_saved_answers": bool(problem.has_saved_answers),
     }
+    return _contextualize(view, problem.context)
 
