@@ -1,0 +1,29 @@
+.matching-progress-wrapper {
+  width: 55px;
+  height: 55px;
+}
+
+.matching-progress-circle {
+  transform: rotate(-90deg);
+}
+
+.matching-progress-bg {
+  fill: none;
+  stroke: var(--pgn-color-light-400, #e1dddb);
+}
+
+.matching-progress-bar {
+  fill: none;
+  stroke: var(--pgn-color-success-500, #0d7d4d);
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.3s ease;
+}
+
+.matching-progress-text {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-variant-numeric: lining-nums tabular-nums;
+  line-height: 1;
+}

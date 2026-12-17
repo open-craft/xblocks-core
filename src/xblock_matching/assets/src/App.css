@@ -1,0 +1,24 @@
+.matching-block {
+  height: 100%;
+  user-select: none;
+  -webkit-user-select: none;
+
+  --matching-min-height: 25rem;
+}
+
+.matching-startpage,
+.matching-end-screen {
+  min-height: var(--matching-min-height);
+}
+
+.matching-end-screen-content {
+  z-index: 2;
+}
+
+.matching-end-screen-content:focus {
+  outline: none;
+}
+
+.matching-timer {
+  font-variant-numeric: lining-nums tabular-nums;
+}

@@ -1,0 +1,33 @@
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes matching-confetti {
+    0% {
+      transform: translate(0, 0) rotate(0deg);
+      opacity: 0.5;
+    }
+    100% {
+      transform: translate(var(--confetti-x), var(--confetti-y)) rotate(720deg);
+      opacity: 1;
+    }
+  }
+
+  .confetti {
+    animation: matching-confetti var(--confetti-duration, 2s) ease-out
+      var(--confetti-delay, 0s) forwards;
+  }
+}
+
+.confetti-container {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.confetti {
+  position: absolute;
+  bottom: 0;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 1;
+}
