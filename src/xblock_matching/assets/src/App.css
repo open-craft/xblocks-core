@@ -1,8 +1,5 @@
 .matching-block {
   height: 100%;
-  user-select: none;
-  -webkit-user-select: none;
-
   --matching-min-height: 25rem;
 }
 
