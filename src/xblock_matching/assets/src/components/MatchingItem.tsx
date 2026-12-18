@@ -16,7 +16,6 @@ const VARIANT_BY_STATUS: Record<
   idle: 'outline-primary',
   selected: 'outline-primary',
   incorrect: 'outline-danger',
-  'incorrect-alt': 'outline-danger',
   matched: 'outline-success',
 };
 
@@ -24,8 +23,6 @@ const STATE_CLASS_BY_STATUS: Partial<
   Record<Exclude<ItemStatus, 'removed'>, string>
 > = {
   incorrect: 'matching-item-incorrect',
-  // using both the css classes follow base->modifier pattern of classes
-  'incorrect-alt': 'matching-item-incorrect matching-item-incorrect-alt',
   matched: 'matching-item-matched',
 };
 
@@ -36,7 +33,7 @@ const MatchingItem = forwardRef<HTMLButtonElement, MatchingItemProps>(
     }
 
     const isMatched = status === 'matched';
-    const isIncorrect = status === 'incorrect' || status === 'incorrect-alt';
+    const isIncorrect = status === 'incorrect';
 
     const handleClick = () => {
       if (isMatched) return;
@@ -49,9 +46,7 @@ const MatchingItem = forwardRef<HTMLButtonElement, MatchingItemProps>(
         isIncorrect &&
         (!e.animationName ||
           e.animationName === 'matching-incorrect' ||
-          e.animationName === 'matching-incorrect-dupe' ||
-          e.animationName === 'matching-incorrect-reduced' ||
-          e.animationName === 'matching-incorrect-reduced-dupe')
+          e.animationName === 'matching-incorrect-reduced')
       ) {
         onAnimationEnd?.(item);
       } else if (

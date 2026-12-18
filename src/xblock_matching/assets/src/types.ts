@@ -8,6 +8,7 @@ export interface Pair {
   right: Card;
 }
 
+/* Data sent by the XBlock Runtime during init */
 export interface MatchingBlockData {
   display_name: string;
   is_shuffled: boolean;
@@ -33,23 +34,24 @@ export type ItemStatus =
   | 'idle'
   | 'selected'
   | 'incorrect'
-  | 'incorrect-alt' // Alt state for CSS animation on overlapping wrong guesses.
   | 'matched'
   | 'removed';
 
+export type GamePhase = 'start' | 'playing' | 'end';
+
+/** Response from the backend */
 export interface CompleteGameResponse {
   new_time: number;
   prev_best_time: number | null;
 }
 
-export type GamePhase = 'start' | 'playing' | 'end';
-
+/** Result after calling the backend. */
 export interface CompletionState {
   result: CompleteGameResponse | null;
   saveFailed: boolean;
 }
 
-export interface FocusRequest {
-  targetId: string;
-  seq: number;
-}
+/** Outcome of pairing a term with a definition, reported by the board. */
+export type MatchAttempt =
+  | { correct: true; pairIndex: number; itemIds: [string, string] }
+  | { correct: false };

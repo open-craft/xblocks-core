@@ -17,22 +17,9 @@
   animation: matching-incorrect-reduced 0.6s ease;
 }
 
-/*
- * Duplicate `-dupe` animation names let us restart the animation when an item
- * is marked incorrect again before the previous animation ends, without
- * remounting the button (losing focus) or forcing a DOM reflow.
- */
-.matching-item-incorrect-alt {
-  animation: matching-incorrect-reduced-dupe 0.6s ease;
-}
-
 @media (prefers-reduced-motion: no-preference) {
   .matching-item-incorrect {
     animation-name: matching-incorrect;
-  }
-
-  .matching-item-incorrect-alt {
-    animation-name: matching-incorrect-dupe;
   }
 }
 
@@ -62,28 +49,7 @@
   }
 }
 
-@keyframes matching-incorrect-reduced-dupe {
-  from,
-  to {
-    opacity: 1;
-  }
-}
-
 @keyframes matching-incorrect {
-  0%,
-  67%,
-  100% {
-    transform: translateX(0);
-  }
-  17% {
-    transform: translateX(-8px);
-  }
-  50% {
-    transform: translateX(8px);
-  }
-}
-
-@keyframes matching-incorrect-dupe {
   0%,
   67%,
   100% {

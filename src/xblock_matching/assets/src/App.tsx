@@ -1,24 +1,15 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { useIntl } from 'react-intl';
-import {
-  Button,
-  Col,
-  Icon,
-  OverlayTrigger,
-  Row,
-  Stack,
-  Tooltip,
-} from '@openedx/paragon';
-import { Question } from '@openedx/paragon/icons';
+import { Col, Row } from '@openedx/paragon';
 
 import EndScreen from './components/EndScreen';
+import GameFooter from './components/GameFooter';
 import MatchingBoard from './components/MatchingBoard';
-import ProgressRing from './components/ProgressRing';
+import StartScreen from './components/StartScreen';
 import { useAnnouncer } from './hooks/useAnnouncer';
 import { useMatchingGame } from './hooks/useMatchingGame';
 import messages from './messages';
 import type { Pair } from './types';
-import { formatTime } from './utils';
 
 interface AppProps {
   pairs: Pair[];
@@ -46,7 +37,46 @@ function App({ pairs, displayName, isShuffled, hasTimer }: AppProps) {
     announce(formatMessage(messages.gameLoaded));
   }, [announce, formatMessage]);
 
-  const titleText = displayName || formatMessage(messages.displayName);
+  let content: ReactNode = null;
+  let footer: ReactNode = null;
+  switch (game.phase) {
+    case 'start':
+      content = (
+        <StartScreen canStart={pairs.length > 0} onStart={game.startGame} />
+      );
+      break;
+
+    case 'playing':
+      content = game.currentPage && (
+        <MatchingBoard
+          key={game.pageIndex}
+          page={game.currentPage}
+          remainingPairs={game.remainingPairs}
+          matchedItemIds={game.matchedItemIds}
+          onAttempt={game.recordAttempt}
+          onPageCleared={game.completePage}
+        />
+      );
+      footer = (
+        <GameFooter
+          overlayContainer={blockRef}
+          progress={{ current: game.pageIndex + 1, total: game.totalPages }}
+          elapsedSeconds={hasTimer ? game.elapsedSeconds : undefined}
+        />
+      );
+      break;
+
+    case 'end':
+      content = (
+        <EndScreen
+          hasTimer={hasTimer}
+          result={game.completion.result}
+          saveFailed={game.completion.saveFailed}
+          onPlayAgain={game.startGame}
+        />
+      );
+      break;
+  }
 
   return (
     <div
@@ -66,90 +96,17 @@ function App({ pairs, displayName, isShuffled, hasTimer }: AppProps) {
 
       <Row>
         <Col>
-          <h3 className="m-0">{titleText}</h3>
+          <h3 className="m-0">
+            {displayName || formatMessage(messages.displayName)}
+          </h3>
         </Col>
       </Row>
 
       <Row>
-        <Col>
-          {game.phase === 'start' && (
-            <Stack
-              gap={4}
-              className="matching-startpage align-items-center justify-content-center text-center w-100"
-            >
-              <h3 className="m-0">{formatMessage(messages.startMsg)}</h3>
-              <Button
-                variant="primary"
-                onClick={game.startGame}
-                disabled={pairs.length === 0}
-              >
-                {formatMessage(messages.startBtnLabel)}
-              </Button>
-            </Stack>
-          )}
-
-          {game.phase === 'playing' && (
-            <MatchingBoard
-              page={game.currentPage}
-              itemStatuses={game.itemStatuses}
-              focusRequest={game.focusRequest}
-              onSelect={game.selectItem}
-              onItemAnimationEnd={game.onItemAnimationEnd}
-            />
-          )}
-
-          {game.phase === 'end' && (
-            <EndScreen
-              hasTimer={hasTimer}
-              result={game.completion.result}
-              saveFailed={game.completion.saveFailed}
-              onPlayAgain={game.startGame}
-            />
-          )}
-        </Col>
+        <Col>{content}</Col>
       </Row>
 
-      {game.phase !== 'end' && (
-        <Row className="mt-4 align-items-center">
-          <Col className="d-flex justify-content-start">
-            {game.phase === 'playing' && game.totalPages > 1 && (
-              <ProgressRing
-                current={game.currentPageIndex + 1}
-                total={game.totalPages}
-              />
-            )}
-          </Col>
-          <Col className="text-center">
-            {game.phase === 'playing' && hasTimer && (
-              <div
-                className="matching-timer h3 mb-0"
-                role="timer"
-                aria-label={formatMessage(messages.timerLabel)}
-              >
-                {formatTime(game.elapsedSeconds)}
-              </div>
-            )}
-          </Col>
-          <Col className="d-flex justify-content-end">
-            <OverlayTrigger
-              container={blockRef}
-              overlay={
-                <Tooltip id="tooltip-matching">
-                  {formatMessage(messages.bottomTooltip)}
-                </Tooltip>
-              }
-            >
-              <button
-                type="button"
-                className="matching-help-icon border-0 bg-transparent p-0"
-                aria-label={formatMessage(messages.helpLabel)}
-              >
-                <Icon src={Question} />
-              </button>
-            </OverlayTrigger>
-          </Col>
-        </Row>
-      )}
+      {footer}
     </div>
   );
 }

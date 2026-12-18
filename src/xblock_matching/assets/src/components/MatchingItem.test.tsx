@@ -43,16 +43,6 @@ describe('MatchingItem', () => {
       'active',
       'matching-item-incorrect',
     );
-
-    rerender(
-      <MatchingItem item={item} status="incorrect-alt" onSelect={vi.fn()} />,
-    );
-    expect(screen.getByRole('button')).toHaveClass(
-      'btn-outline-danger',
-      'active',
-      'matching-item-incorrect',
-      'matching-item-incorrect-alt',
-    );
   });
 
   it('disables interaction when matched', async () => {
@@ -120,23 +110,6 @@ describe('MatchingItem', () => {
     });
     fireEvent.animationEnd(button);
     expect(onAnimationEnd).toHaveBeenCalledTimes(3);
-
-    onAnimationEnd.mockClear();
-    rerender(
-      <MatchingItem
-        item={item}
-        status="incorrect-alt"
-        onSelect={vi.fn()}
-        onAnimationEnd={onAnimationEnd}
-      />,
-    );
-    fireEvent.animationEnd(button, {
-      animationName: 'matching-incorrect-dupe',
-    });
-    fireEvent.animationEnd(button, {
-      animationName: 'matching-incorrect-reduced-dupe',
-    });
-    expect(onAnimationEnd).toHaveBeenCalledTimes(2);
 
     onAnimationEnd.mockClear();
     rerender(

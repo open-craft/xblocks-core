@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
+import { useCallback, useEffect, useReducer, useRef } from 'react';
 import { useIntl } from 'react-intl';
 import { callServer, useHandlerUrl } from '@opencraft/xblock-react-utils';
 
@@ -6,97 +6,128 @@ import messages from '../messages';
 import type {
   CompleteGameResponse,
   CompletionState,
-  FocusRequest,
   GamePhase,
-  ItemStatus,
+  MatchAttempt,
   MatchingPage,
   PageItem,
   Pair,
 } from '../types';
-import {
-  buildPages,
-  findNextFocusId,
-  isCompletedStatus,
-  isPreviewMode,
-  resolveFocusTargetId,
-} from '../utils';
+import { useStopwatch } from './useStopwatch';
 
-type InternalPhase = GamePhase | 'submitting';
-type StoredItemStatus = 'incorrect' | 'incorrect-alt' | 'matched' | 'removed';
+const MATCHES_PER_PAGE = 5;
+
+/** Return a shuffled copy of `items` (Fisher-Yates algorithm); the input is not modified. */
+function shuffle<T>(items: readonly T[]): T[] {
+  const shuffled = [...items];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  return shuffled;
+}
+
+/**
+ * Split the pairs, in authored order, into pages of `MATCHES_PER_PAGE`, each
+ * with a column of terms (left) and a column of definitions (right). When
+ * `isShuffled` is set, the two columns of each page are shuffled independently;
+ * which pairs land on which page never changes. Item ids include the pair key
+ * and position, so they stay unique even when texts repeat.
+ */
+export function buildPages(
+  pairs: readonly Pair[],
+  isShuffled: boolean,
+): MatchingPage[] {
+  const pages: MatchingPage[] = [];
+
+  for (let i = 0; i < pairs.length; i += MATCHES_PER_PAGE) {
+    const slice = pairs.slice(i, i + MATCHES_PER_PAGE);
+    const leftItems: PageItem[] = slice.map((pair, idx) => ({
+      id: `${pair.key}-left-${i + idx}`,
+      text: pair.left.text,
+      side: 'left',
+    }));
+    const rightItems: PageItem[] = slice.map((pair, idx) => ({
+      id: `${pair.key}-right-${i + idx}`,
+      text: pair.right.text,
+      side: 'right',
+    }));
+
+    pages.push({
+      pairs: slice,
+      leftItems: isShuffled ? shuffle(leftItems) : leftItems,
+      rightItems: isShuffled ? shuffle(rightItems) : rightItems,
+    });
+  }
+
+  return pages;
+}
+
+/** Whether the block is shown in a Studio preview (`?preview=1`), where scores are not saved. */
+function isPreviewMode(): boolean {
+  return new URLSearchParams(window.location.search).get('preview') === '1';
+}
+
+/**
+ * Send the completion time to the block's handler and return its response,
+ * which includes the learner's previous best time. If the request fails, the
+ * error is logged and the local time is returned with `saveFailed` set, so the
+ * end screen can still show the result.
+ */
+async function saveCompletionTime(
+  url: string,
+  seconds: number,
+): Promise<CompletionState> {
+  try {
+    const result = await callServer<CompleteGameResponse, { new_time: number }>(
+      { url, data: { new_time: seconds } },
+    );
+    return { result, saveFailed: false };
+  } catch (error) {
+    console.error('Failed to submit score:', error);
+    return {
+      result: { new_time: seconds, prev_best_time: null },
+      saveFailed: true,
+    };
+  }
+}
 
 interface GameState {
-  phase: InternalPhase;
+  phase: GamePhase;
   pages: MatchingPage[];
-  currentPageIndex: number;
+  pageIndex: number;
+  /** Pairs of the current page that have not been matched yet. */
   remainingPairs: Pair[];
-  selectedItem: PageItem | null;
-  itemStatuses: Record<string, StoredItemStatus>;
-  pairFocusTargets: Record<string, string>;
+  /** Item ids of the current page that have been matched. */
+  matchedItemIds: string[];
   completion: CompletionState;
-  focusRequest: FocusRequest | null;
 }
 
 type GameAction =
-  | { type: 'START_GAME'; pages: MatchingPage[] }
-  | { type: 'SELECT_ITEM'; item: PageItem | null }
-  | { type: 'MARK_INCORRECT'; ids: [string, string] }
-  | {
-      type: 'MARK_MATCHED';
-      ids: [string, string];
-      matchedPairIndex: number;
-      clickedItem: PageItem;
-    }
-  | { type: 'ANIMATION_END'; id: string }
-  | { type: 'FINISH_GAME'; completion: CompletionState };
-
-export type MatchingGameState =
-  | { phase: 'start'; startGame: () => void }
-  | {
-      phase: 'playing';
-      currentPage: MatchingPage;
-      currentPageIndex: number;
-      totalPages: number;
-      itemStatuses: Record<string, ItemStatus>;
-      elapsedSeconds: number;
-      focusRequest: FocusRequest | null;
-      selectItem: (item: PageItem) => void;
-      onItemAnimationEnd: (item: PageItem) => void;
-    }
-  | {
-      phase: 'end';
-      completion: CompletionState;
-      startGame: () => void;
-    };
+  | { type: 'START'; pages: MatchingPage[] }
+  | { type: 'MATCH'; pairIndex: number; itemIds: [string, string] }
+  | { type: 'NEXT_PAGE' }
+  | { type: 'FINISH'; completion: CompletionState };
 
 const INITIAL_STATE: GameState = {
   phase: 'start',
   pages: [],
-  currentPageIndex: 0,
+  pageIndex: 0,
   remainingPairs: [],
-  selectedItem: null,
-  itemStatuses: {},
-  pairFocusTargets: {},
+  matchedItemIds: [],
   completion: { result: null, saveFailed: false },
-  focusRequest: null,
 };
 
-function isIncorrectStatus(status: StoredItemStatus | undefined): boolean {
-  return status === 'incorrect' || status === 'incorrect-alt';
-}
-
-function omitStatus(
-  statuses: Record<string, StoredItemStatus>,
-  id: string,
-): Record<string, StoredItemStatus> {
-  if (!(id in statuses)) return statuses;
-  const next = { ...statuses };
-  delete next[id];
-  return next;
-}
-
+/**
+ * Apply a game action:
+ * - `START` resets everything and begins on the first page.
+ * - `MATCH` removes the matched pair from the page's remaining pairs and
+ *   records its two cards as matched.
+ * - `NEXT_PAGE` moves to the next page and resets the per-page state.
+ * - `FINISH` ends the game with the given completion result.
+ */
 function gameReducer(state: GameState, action: GameAction): GameState {
   switch (action.type) {
-    case 'START_GAME':
+    case 'START':
       return {
         ...INITIAL_STATE,
         phase: 'playing',
@@ -104,132 +135,46 @@ function gameReducer(state: GameState, action: GameAction): GameState {
         remainingPairs: action.pages[0]?.pairs ?? [],
       };
 
-    case 'SELECT_ITEM': {
-      const nextStatuses =
-        action.item && isIncorrectStatus(state.itemStatuses[action.item.id])
-          ? omitStatus(state.itemStatuses, action.item.id)
-          : state.itemStatuses;
+    case 'MATCH':
       return {
         ...state,
-        selectedItem: action.item,
-        itemStatuses: nextStatuses,
-      };
-    }
-
-    case 'MARK_INCORRECT':
-      return {
-        ...state,
-        selectedItem: null,
-        itemStatuses: {
-          ...state.itemStatuses,
-          [action.ids[0]]:
-            state.itemStatuses[action.ids[0]] === 'incorrect'
-              ? 'incorrect-alt'
-              : 'incorrect',
-          [action.ids[1]]:
-            state.itemStatuses[action.ids[1]] === 'incorrect'
-              ? 'incorrect-alt'
-              : 'incorrect',
-        },
-      };
-
-    case 'MARK_MATCHED': {
-      const nextStatuses: Record<string, StoredItemStatus> = {
-        ...state.itemStatuses,
-        [action.ids[0]]: 'matched',
-        [action.ids[1]]: 'matched',
-      };
-      const currentPage = state.pages[state.currentPageIndex];
-      const preferredFocusId = currentPage
-        ? findNextFocusId(currentPage, action.clickedItem, nextStatuses)
-        : undefined;
-
-      return {
-        ...state,
-        selectedItem: null,
         remainingPairs: state.remainingPairs.filter(
-          (_, index) => index !== action.matchedPairIndex,
+          (_, index) => index !== action.pairIndex,
         ),
-        itemStatuses: nextStatuses,
-        pairFocusTargets:
-          preferredFocusId !== undefined
-            ? {
-                ...state.pairFocusTargets,
-                [action.ids[0]]: preferredFocusId,
-                [action.ids[1]]: preferredFocusId,
-              }
-            : state.pairFocusTargets,
+        matchedItemIds: [...state.matchedItemIds, ...action.itemIds],
+      };
+
+    case 'NEXT_PAGE': {
+      const pageIndex = state.pageIndex + 1;
+      return {
+        ...state,
+        pageIndex,
+        remainingPairs: state.pages[pageIndex]?.pairs ?? [],
+        matchedItemIds: [],
       };
     }
 
-    case 'ANIMATION_END': {
-      const currentStatus = state.itemStatuses[action.id];
-      if (isIncorrectStatus(currentStatus)) {
-        return {
-          ...state,
-          itemStatuses: omitStatus(state.itemStatuses, action.id),
-        };
-      }
-      if (currentStatus !== 'matched') return state;
-
-      const nextStatuses: Record<string, StoredItemStatus> = {
-        ...state.itemStatuses,
-        [action.id]: 'removed',
-      };
-      const currentPage = state.pages[state.currentPageIndex];
-      const allRemoved =
-        currentPage !== undefined &&
-        currentPage.leftItems.every((i) => nextStatuses[i.id] === 'removed') &&
-        currentPage.rightItems.every((i) => nextStatuses[i.id] === 'removed');
-
-      if (allRemoved) {
-        if (state.currentPageIndex + 1 < state.pages.length) {
-          const nextPageIndex = state.currentPageIndex + 1;
-          return {
-            ...state,
-            currentPageIndex: nextPageIndex,
-            remainingPairs: state.pages[nextPageIndex]?.pairs ?? [],
-            selectedItem: null,
-            itemStatuses: {},
-            pairFocusTargets: {},
-            focusRequest: null,
-          };
-        }
-        return {
-          ...state,
-          phase: 'submitting',
-          itemStatuses: nextStatuses,
-        };
-      }
-
-      const targetId = currentPage
-        ? resolveFocusTargetId(
-            currentPage,
-            state.pairFocusTargets[action.id],
-            nextStatuses,
-          )
-        : null;
-
-      return {
-        ...state,
-        itemStatuses: nextStatuses,
-        focusRequest:
-          targetId !== null
-            ? {
-                targetId,
-                seq: (state.focusRequest?.seq ?? 0) + 1,
-              }
-            : state.focusRequest,
-      };
-    }
-
-    case 'FINISH_GAME':
-      return {
-        ...state,
-        phase: 'end',
-        completion: action.completion,
-      };
+    case 'FINISH':
+      return { ...state, phase: 'end', completion: action.completion };
   }
+}
+
+export interface MatchingGame {
+  phase: GamePhase;
+  /** Page being played; undefined before the first start. */
+  currentPage: MatchingPage | undefined;
+  pageIndex: number;
+  totalPages: number;
+  remainingPairs: Pair[];
+  matchedItemIds: string[];
+  elapsedSeconds: number;
+  completion: CompletionState;
+  /** Start, or restart, the game from the first page. */
+  startGame: () => void;
+  /** Report a term/definition attempt from the board. */
+  recordAttempt: (attempt: MatchAttempt) => void;
+  /** Report that every card on the current page has animated out. */
+  completePage: () => void;
 }
 
 interface UseMatchingGameOptions {
@@ -240,223 +185,132 @@ interface UseMatchingGameOptions {
   clearAnnouncement: () => void;
 }
 
-/** State machine and match orchestration for the matching game. */
+/**
+ * Game-level state for the matching block: phase, pagination, matched pairs,
+ * timing and completion. Interaction within a page (selection, feedback,
+ * animations, focus) is owned by `MatchingBoard`.
+ */
 export function useMatchingGame({
   pairs,
   isShuffled,
   hasTimer,
   announce,
   clearAnnouncement,
-}: UseMatchingGameOptions): MatchingGameState {
+}: UseMatchingGameOptions): MatchingGame {
   const { formatMessage } = useIntl();
   const completeGameUrl = useHandlerUrl('complete_matching_game');
-
   const [state, dispatch] = useReducer(gameReducer, INITIAL_STATE);
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  // Incremented on every start. Used to ignore late completion from a previous run.
+  const runIdRef = useRef(0);
 
-  const currentPage = state.pages[state.currentPageIndex];
-  const isLastPage =
-    state.pages.length > 0 && state.currentPageIndex + 1 >= state.pages.length;
-  const isAllMatched =
-    state.phase === 'playing' &&
-    isLastPage &&
-    state.remainingPairs.length === 0;
+  const currentPage = state.pages[state.pageIndex];
+  const isLastPage = state.pageIndex + 1 >= state.pages.length;
+  const isAllMatched = isLastPage && state.remainingPairs.length === 0;
 
-  // Tick elapsed seconds while actively playing in timed mode, freezing once all pairs are matched.
-  useEffect(() => {
-    if (state.phase !== 'playing' || !hasTimer || isAllMatched) return;
-
-    const intervalId = setInterval(() => {
-      setElapsedSeconds((prev) => prev + 1);
-    }, 1000);
-
-    return () => clearInterval(intervalId);
-  }, [state.phase, hasTimer, isAllMatched]);
+  // Freeze the clock on the final match, while the last cards animate out.
+  const {
+    seconds: elapsedSeconds,
+    reset: resetStopwatch,
+    getSeconds,
+  } = useStopwatch(state.phase === 'playing' && hasTimer && !isAllMatched);
 
   // Announce page transitions after advancing past the first page.
   useEffect(() => {
-    if (state.phase !== 'playing' || state.currentPageIndex === 0) return;
-
+    if (state.phase !== 'playing' || state.pageIndex === 0) return;
     announce(
       formatMessage(messages.pageAnnouncement, {
-        current: state.currentPageIndex + 1,
+        current: state.pageIndex + 1,
         total: state.pages.length,
       }),
     );
   }, [
     announce,
     formatMessage,
-    state.currentPageIndex,
+    state.pageIndex,
     state.pages.length,
     state.phase,
   ]);
 
-  // Submit completion time (when timed) and transition to the end screen once all final cards finish animating.
-  useEffect(() => {
-    if (state.phase !== 'submitting') return;
+  /**
+   * Start a new run - reset the pages & the timer and clear pending announcements.
+   * Bump the run id to ignore the in-flight completion from the previous run.
+   */
+  const startGame = useCallback(() => {
+    if (pairs.length === 0) return;
+    runIdRef.current += 1;
+    clearAnnouncement();
+    resetStopwatch();
+    dispatch({ type: 'START', pages: buildPages(pairs, isShuffled) });
+  }, [clearAnnouncement, isShuffled, pairs, resetStopwatch]);
 
-    let cancelled = false;
-    const complete = (completion: CompletionState) => {
-      if (cancelled) return;
-      dispatch({ type: 'FINISH_GAME', completion });
+  /**
+   * Handle an attempt reported by the board: announce whether it was correct,
+   * and record correct matches. Wrong guesses don't change game state.
+   */
+  const recordAttempt = useCallback(
+    (attempt: MatchAttempt) => {
+      if (attempt.correct) {
+        dispatch({
+          type: 'MATCH',
+          pairIndex: attempt.pairIndex,
+          itemIds: attempt.itemIds,
+        });
+        announce(formatMessage(messages.correctMatch));
+      } else {
+        announce(formatMessage(messages.incorrectMatch));
+      }
+    },
+    [announce, formatMessage],
+  );
+
+  /**
+   * End the game and show the end screen. Untimed games finish right away.
+   * Timed games save the elapsed time. Skipped in "Preview" page. The result is
+   * skipped if the learner has restarted in the meantime.
+   */
+  const finishGame = useCallback(() => {
+    const runId = runIdRef.current;
+    const finish = (completion: CompletionState) => {
+      if (runId !== runIdRef.current) return;
+      dispatch({ type: 'FINISH', completion });
       announce(formatMessage(messages.gameCompleted));
     };
 
     if (!hasTimer) {
-      complete({ result: null, saveFailed: false });
-      return () => {
-        cancelled = true;
-      };
+      finish({ result: null, saveFailed: false });
+      return;
     }
-
+    const seconds = getSeconds();
     if (isPreviewMode() || !completeGameUrl) {
-      complete({
-        result: { new_time: elapsedSeconds, prev_best_time: null },
+      finish({
+        result: { new_time: seconds, prev_best_time: null },
         saveFailed: false,
       });
-      return () => {
-        cancelled = true;
-      };
+      return;
     }
+    void saveCompletionTime(completeGameUrl, seconds).then(finish);
+  }, [announce, completeGameUrl, formatMessage, hasTimer, getSeconds]);
 
-    callServer<CompleteGameResponse, { new_time: number }>({
-      url: completeGameUrl,
-      data: { new_time: elapsedSeconds },
-    })
-      .then((response) => {
-        complete({ result: response, saveFailed: false });
-      })
-      .catch((error) => {
-        console.error('Failed to submit score:', error);
-        complete({
-          result: { new_time: elapsedSeconds, prev_best_time: null },
-          saveFailed: true,
-        });
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    announce,
-    completeGameUrl,
-    elapsedSeconds,
-    formatMessage,
-    hasTimer,
-    state.phase,
-  ]);
-
-  const startGame = useCallback(() => {
-    if (pairs.length === 0) return;
-    clearAnnouncement();
-    setElapsedSeconds(0);
-    dispatch({
-      type: 'START_GAME',
-      pages: buildPages(pairs, isShuffled),
-    });
-  }, [clearAnnouncement, isShuffled, pairs]);
-
-  const handleItemAnimationEnd = useCallback((item: PageItem) => {
-    dispatch({ type: 'ANIMATION_END', id: item.id });
-  }, []);
-
-  const selectItem = useCallback(
-    (clickedItem: PageItem) => {
-      if (
-        state.phase !== 'playing' ||
-        isCompletedStatus(state.itemStatuses[clickedItem.id])
-      ) {
-        return;
-      }
-
-      // Clicking the already selected item deselects it.
-      if (state.selectedItem?.id === clickedItem.id) {
-        dispatch({ type: 'SELECT_ITEM', item: null });
-        return;
-      }
-
-      // First selection or switching selection within the same column.
-      if (!state.selectedItem || state.selectedItem.side === clickedItem.side) {
-        dispatch({ type: 'SELECT_ITEM', item: clickedItem });
-        return;
-      }
-
-      if (!currentPage) return;
-
-      const termItem =
-        state.selectedItem.side === 'left' ? state.selectedItem : clickedItem;
-      const defItem =
-        state.selectedItem.side === 'left' ? clickedItem : state.selectedItem;
-      const ids: [string, string] = [termItem.id, defItem.id];
-
-      const termText = termItem.text.trim();
-      const defText = defItem.text.trim();
-      const matchedPairIndex = state.remainingPairs.findIndex(
-        (pair) =>
-          pair.left.text.trim() === termText &&
-          pair.right.text.trim() === defText,
-      );
-
-      if (matchedPairIndex === -1) {
-        dispatch({ type: 'MARK_INCORRECT', ids });
-        announce(formatMessage(messages.incorrectMatch));
-        return;
-      }
-
-      dispatch({
-        type: 'MARK_MATCHED',
-        ids,
-        matchedPairIndex,
-        clickedItem,
-      });
-      announce(formatMessage(messages.correctMatch));
-    },
-    [
-      announce,
-      currentPage,
-      formatMessage,
-      state.itemStatuses,
-      state.phase,
-      state.remainingPairs,
-      state.selectedItem,
-    ],
-  );
-
-  const itemStatuses = useMemo<Record<string, ItemStatus>>(() => {
-    if (!state.selectedItem) return state.itemStatuses;
-    return {
-      ...state.itemStatuses,
-      [state.selectedItem.id]: 'selected',
-    };
-  }, [state.itemStatuses, state.selectedItem]);
-
-  if (
-    (state.phase === 'playing' || state.phase === 'submitting') &&
-    currentPage
-  ) {
-    return {
-      phase: 'playing',
-      currentPage,
-      currentPageIndex: state.currentPageIndex,
-      totalPages: state.pages.length,
-      itemStatuses,
-      elapsedSeconds,
-      focusRequest: state.focusRequest,
-      selectItem,
-      onItemAnimationEnd: handleItemAnimationEnd,
-    };
-  }
-
-  if (state.phase === 'end') {
-    return {
-      phase: 'end',
-      completion: state.completion,
-      startGame,
-    };
-  }
+  /** Move to the next page, or finish the game after the last page. */
+  const completePage = useCallback(() => {
+    if (isLastPage) {
+      finishGame();
+    } else {
+      dispatch({ type: 'NEXT_PAGE' });
+    }
+  }, [finishGame, isLastPage]);
 
   return {
-    phase: 'start',
+    phase: state.phase,
+    currentPage,
+    pageIndex: state.pageIndex,
+    totalPages: state.pages.length,
+    remainingPairs: state.remainingPairs,
+    matchedItemIds: state.matchedItemIds,
+    elapsedSeconds,
+    completion: state.completion,
     startGame,
+    recordAttempt,
+    completePage,
   };
 }
