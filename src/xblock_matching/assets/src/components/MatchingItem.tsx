@@ -66,7 +66,6 @@ const MatchingItem = forwardRef<HTMLButtonElement, MatchingItemProps>(
           variant={VARIANT_BY_STATUS[status]}
           active={status === 'selected' || isIncorrect}
           className={`matching-item w-100 h-100 d-flex align-items-center justify-content-center text-center ${stateClass}`}
-          title={item.text}
           aria-pressed={status === 'selected'}
           aria-disabled={isMatched ? true : undefined}
           onClick={handleClick}
