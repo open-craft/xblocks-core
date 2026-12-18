@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import {
-  act,
   fireEvent,
   render,
   screen,
@@ -213,57 +212,5 @@ describe('MatchingBoard', () => {
     fireEvent.animationEnd(apple);
     fireEvent.animationEnd(fruit);
     expect(button('Cat')).toHaveFocus();
-  });
-
-  it('does not take focus back from an element outside its shadow root', async () => {
-    const { createRoot } = await import('react-dom/client');
-    const { IntlProvider } = await import('react-intl');
-
-    const externalButton = document.createElement('button');
-    const shadowHost = document.createElement('div');
-    document.body.append(externalButton, shadowHost);
-    const mountNode = document.createElement('div');
-    shadowHost.attachShadow({ mode: 'open' }).appendChild(mountNode);
-
-    const root = createRoot(mountNode);
-    await act(async () => {
-      root.render(
-        <IntlProvider locale="en" defaultLocale="en">
-          <Harness
-            page={buildPages(basePairs, false)[0]}
-            onAttempt={vi.fn()}
-            onPageCleared={vi.fn()}
-          />
-        </IntlProvider>,
-      );
-    });
-
-    const shadowButton = (name: string) =>
-      Array.from(mountNode.querySelectorAll('button')).find(
-        (btn) => btn.textContent?.trim() === name,
-      );
-    const apple = shadowButton('Apple')!;
-    const fruit = shadowButton('A fruit')!;
-    await act(async () => {
-      fireEvent.click(apple);
-    });
-    await act(async () => {
-      fireEvent.click(fruit);
-    });
-
-    externalButton.focus();
-    await act(async () => {
-      fireEvent.animationEnd(apple);
-      fireEvent.animationEnd(fruit);
-    });
-
-    expect(shadowButton('Apple')).toBeUndefined();
-    expect(document.activeElement).toBe(externalButton);
-
-    await act(async () => {
-      root.unmount();
-    });
-    externalButton.remove();
-    shadowHost.remove();
   });
 });

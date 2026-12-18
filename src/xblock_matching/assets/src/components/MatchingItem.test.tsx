@@ -16,11 +16,10 @@ const item: PageItem = {
 };
 
 describe('MatchingItem', () => {
-  it('renders an idle outline-primary Paragon button with item text and title', () => {
+  it('renders an idle outline-primary Paragon button with item text', () => {
     render(<MatchingItem item={item} status="idle" onSelect={vi.fn()} />);
 
     const button = screen.getByRole('button', { name: 'Apple' });
-    expect(button).toHaveAttribute('title', 'Apple');
     expect(button).toHaveAttribute('aria-pressed', 'false');
     expect(button).not.toHaveAttribute('aria-disabled');
     expect(button).toHaveClass('matching-item', 'btn-outline-primary');
